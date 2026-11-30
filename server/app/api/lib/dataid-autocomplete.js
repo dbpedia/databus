@@ -6,6 +6,7 @@ const ArrayUtils = require('../../common/utils/array-utils');
 const DatabusUtils = require('../../../../public/js/utils/databus-utils');
 const { JSONLD_VALUE } = require('../../../../public/js/utils/databus-uris');
 const knownCompressionExtensions = require('../../common/config/compression-extensions.json');
+const DatabusConstants = require('../../../../public/js/utils/databus-constants');
 
 var autocompleter = {};
 
@@ -21,12 +22,12 @@ function autofillFileIdentifiers(datasetUri, fileGraph) {
     }
   }
 
-  var segment = artifactName;
+  var segment = encodeURIComponent(artifactName);
   for (var cv of contentVariants) {
     var facet = UriUtils.uriToName(cv.key);
     var value = cv.value;
-    segment += `_${facet}=${encodeURIComponent(value)}`;
-  } 
+    segment += `_${encodeURIComponent(facet)}=${encodeURIComponent(value)}`;
+  }
 
   var format = undefined;
   var compression = undefined;
@@ -40,7 +41,7 @@ function autofillFileIdentifiers(datasetUri, fileGraph) {
   }
 
   if (format != undefined && format != 'none' && format != '') {
-    segment += `.${format}`;
+    segment += `.${encodeURIComponent(format)}`;
   }
 
   if (compression != undefined && compression != 'none' && compression != '') {
@@ -49,7 +50,7 @@ function autofillFileIdentifiers(datasetUri, fileGraph) {
       compression = knownCompressionExtensions[compression]
     }
 
-    segment += `.${compression}`;
+    segment += `.${encodeURIComponent(compression)}`;
   }
 
   fileGraph[DatabusUris.DATABUS_FILE] = [{}];
@@ -80,6 +81,14 @@ autocompleter.autocomplete = function (expandedGraph, logger) {
 
   versionGraph[DatabusUris.DATABUS_ARTIFACT_PROPERTY] = [{}];
   versionGraph[DatabusUris.DATABUS_ARTIFACT_PROPERTY][0][DatabusUris.JSONLD_ID] = artifactUri;
+
+  // Auto-generate publisher entry
+  var publisherUri = JsonldUtils.getFirstObjectUri(versionGraph, DatabusUris.DCT_PUBLISHER);
+
+  if (publisherUri == null) {
+    versionGraph[DatabusUris.DCT_PUBLISHER] = [{}];
+    versionGraph[DatabusUris.DCT_PUBLISHER][0][DatabusUris.JSONLD_ID] = `${accountUri}${DatabusConstants.WEBID_THIS}`;
+  }
 
   var timeString = DatabusUtils.timeStringNow();
 
@@ -126,8 +135,7 @@ autocompleter.autocomplete = function (expandedGraph, logger) {
   artifactGraph[DatabusUris.DATABUS_ACCOUNT_PROPERTY][0][DatabusUris.JSONLD_ID] = accountUri;
   artifactGraph[DatabusUris.DATABUS_GROUP_PROPERTY] = [{}];
   artifactGraph[DatabusUris.DATABUS_GROUP_PROPERTY][0][DatabusUris.JSONLD_ID] = groupUri;
-  artifactGraph[DatabusUris.DATABUS_NAME] = [{}];
-  artifactGraph[DatabusUris.DATABUS_NAME][0][DatabusUris.JSONLD_VALUE] = UriUtils.uriToName(artifactUri);
+
 
   var groupGraph = JsonldUtils.getTypedGraph(expandedGraph, DatabusUris.DATABUS_GROUP);
  
@@ -140,9 +148,6 @@ autocompleter.autocomplete = function (expandedGraph, logger) {
 
   groupGraph[DatabusUris.DATABUS_ACCOUNT_PROPERTY] = [{}];
   groupGraph[DatabusUris.DATABUS_ACCOUNT_PROPERTY][0][DatabusUris.JSONLD_ID] = accountUri;
-  groupGraph[DatabusUris.DATABUS_NAME] = [{}];
-  groupGraph[DatabusUris.DATABUS_NAME][0][DatabusUris.JSONLD_VALUE] = UriUtils.uriToName(groupUri);
-
 
   var fileGraphs = JsonldUtils.getTypedGraphs(expandedGraph, DatabusUris.DATABUS_PART);
 
