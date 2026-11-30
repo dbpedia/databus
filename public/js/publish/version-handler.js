@@ -93,7 +93,7 @@ class VersionHandler extends EntityHandler {
       this.errors.push('err_no_artifact_selected');
     }
 
-    if (!DatabusUtils.isValidVersionIdentifier(this.title)) {
+    if (!DatabusUtils.isValidResourceLabel(this.title, 1)) {
       this.errors.push('err_invalid_version_title');
     }
 
@@ -272,7 +272,7 @@ class VersionHandler extends EntityHandler {
           continue;
         }
 
-        distribution['dcv:' + cv.id] = value;
+        distribution['dcv:' + cv.label] = value;
 
         if (!customVariants.includes(cv.id)) {
           customVariants.push(cv.id);
@@ -340,7 +340,7 @@ class VersionHandler extends EntityHandler {
 
     this.contentVariants.push({
       label: variant,
-      id: variant,
+      id: DatabusUtils.uuidv4(),
       fillRegex: '',
       toLower: true,
       pruneWhitespaces: true,
@@ -361,6 +361,7 @@ class VersionHandler extends EntityHandler {
       delete file.contentVariants[variant.id];
     }
 
+    this.editContentVariant = null;
     this.onChange();
   }
 
@@ -436,6 +437,61 @@ class VersionHandler extends EntityHandler {
 
   removeFile = function (file, index) {
     this.files.splice(index, 1);
+    this.onChange();
+  }
+
+
+  fill(variant) {
+
+    var val = variant.fillRegex;
+
+    for (var file of this.files) {
+
+      if (variant.toLower) {
+        val = val.toLowerCase();
+      }
+
+      if (variant.pruneWhitespaces) {
+        val = val.replaceAll(' ', '');
+      }
+
+      if (!variant.overwrite && file.contentVariants[variant.id] != undefined
+        && file.contentVariants[variant.id].length > 0) {
+        continue;
+      }
+
+      file.contentVariants[variant.id] = val;
+    }
+
+    this.onChange();
+  }
+
+  fillByRegex(variant) {
+    var regex = new RegExp(variant.fillRegex);
+
+    for (var file of this.files) {
+      var matches = file.name.match(regex);
+
+      if (matches != null) {
+        var val = matches[0];
+
+        if (variant.toLower) {
+          val = val.toLowerCase();
+        }
+
+        if (variant.pruneWhitespaces) {
+          val = val.replaceAll(' ', '');
+        }
+
+        if (!variant.overwrite && file.contentVariants[variant.id] != undefined
+          && file.contentVariants[variant.id].length > 0) {
+          continue;
+        }
+
+        file.contentVariants[variant.id] = val;
+      }
+    }
+
     this.onChange();
   }
 

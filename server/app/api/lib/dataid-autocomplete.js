@@ -6,7 +6,6 @@ const ArrayUtils = require('../../common/utils/array-utils');
 const DatabusUtils = require('../../../../public/js/utils/databus-utils');
 const { JSONLD_VALUE } = require('../../../../public/js/utils/databus-uris');
 const knownCompressionExtensions = require('../../common/config/compression-extensions.json');
-const DatabusConstants = require('../../../../public/js/utils/databus-constants');
 
 var autocompleter = {};
 
@@ -82,14 +81,6 @@ autocompleter.autocomplete = function (expandedGraph, logger) {
   versionGraph[DatabusUris.DATABUS_ARTIFACT_PROPERTY] = [{}];
   versionGraph[DatabusUris.DATABUS_ARTIFACT_PROPERTY][0][DatabusUris.JSONLD_ID] = artifactUri;
 
-  // Auto-generate publisher entry
-  var publisherUri = JsonldUtils.getFirstObjectUri(versionGraph, DatabusUris.DCT_PUBLISHER);
-
-  if (publisherUri == null) {
-    versionGraph[DatabusUris.DCT_PUBLISHER] = [{}];
-    versionGraph[DatabusUris.DCT_PUBLISHER][0][DatabusUris.JSONLD_ID] = `${accountUri}${DatabusConstants.WEBID_THIS}`;
-  }
-
   var timeString = DatabusUtils.timeStringNow();
 
   if (versionGraph[DatabusUris.DCT_ISSUED] == undefined) {
@@ -135,7 +126,8 @@ autocompleter.autocomplete = function (expandedGraph, logger) {
   artifactGraph[DatabusUris.DATABUS_ACCOUNT_PROPERTY][0][DatabusUris.JSONLD_ID] = accountUri;
   artifactGraph[DatabusUris.DATABUS_GROUP_PROPERTY] = [{}];
   artifactGraph[DatabusUris.DATABUS_GROUP_PROPERTY][0][DatabusUris.JSONLD_ID] = groupUri;
-
+  artifactGraph[DatabusUris.DATABUS_NAME] = [{}];
+  artifactGraph[DatabusUris.DATABUS_NAME][0][DatabusUris.JSONLD_VALUE] = UriUtils.uriToName(artifactUri);
 
   var groupGraph = JsonldUtils.getTypedGraph(expandedGraph, DatabusUris.DATABUS_GROUP);
  
@@ -148,6 +140,9 @@ autocompleter.autocomplete = function (expandedGraph, logger) {
 
   groupGraph[DatabusUris.DATABUS_ACCOUNT_PROPERTY] = [{}];
   groupGraph[DatabusUris.DATABUS_ACCOUNT_PROPERTY][0][DatabusUris.JSONLD_ID] = accountUri;
+  groupGraph[DatabusUris.DATABUS_NAME] = [{}];
+  groupGraph[DatabusUris.DATABUS_NAME][0][DatabusUris.JSONLD_VALUE] = UriUtils.uriToName(groupUri);
+
 
   var fileGraphs = JsonldUtils.getTypedGraphs(expandedGraph, DatabusUris.DATABUS_PART);
 

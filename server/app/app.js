@@ -12,6 +12,7 @@ const ServerUtils = require('./common/utils/server-utils');
 const webdav = require('webdav-server').v2;
 const DatabusUtils = require("../../public/js/utils/databus-utils");
 var config = require("../config.json");
+const packageVersion = require("../version");
 const DatabusWebDAV = require("./api/webdav");
 var DatabusProtect = require('./common/protect/middleware');
 var serveIndex = require('serve-index');
@@ -31,7 +32,7 @@ var bannerColor = DatabusUtils.stringOrFallback(process.env.DATABUS_BANNER_COLOR
 // Set global app variables accessible in views and throughout the application
 app.locals = {
   databus: {
-    version: config.version,
+    version: packageVersion,
     colors: {
       banner: bannerColor
     },
@@ -80,7 +81,7 @@ initialize(app, memoryStore).then(function () {
     // Enable private mode protection if specified in environment variables
     if (process.env.DATABUS_PRIVATE_MODE == "true") {
       console.log(`Started cluster node in private mode`);
-      app.all('*', protector.protect(true, function (req, res) {
+      app.all('/{*path}', protector.protect(true, function (req, res) {
         protector.sendError(req, res, 401, 'Unauthorized', "This Databus is private. Please log in.");
       }));
     }

@@ -2,7 +2,6 @@ openapi: "3.0.3"
 
 info:
   description: "This is the Databus API documentation."
-  version: "2.1.0"
   title: "Databus API"
 
 components:
@@ -39,46 +38,22 @@ paths:
                   @prefix dct:   <http://purl.org/dc/terms/> .
 
                   <> a databus:Databus . 
-                  <> dct:hasVersion "<2.1.0-rc.1>" .
+                  <> dct:hasVersion "<2.1.1>" .
 
   /api/register:
     post:
       summary: "Publish Metadata"
-      description: "
-      Publish metadata Json-LD (DataID) on the Databus. 
+      description: |
+        Register metadata on the Databus. The metadata must be sent as the request body
+        in RDF JSON-LD format. The RDF may contain one or more Databus entities:
 
-      
-      A [DataId](http://dataid.dbpedia.org/ns/core.html) is an RDF metadata document with an entity of rdf:type [dataid:Dataset](http://dataid.dbpedia.org/ns/core#Dataset) at its heart. The document contains information about the corresponding dataset:
-      
-        * The containing files and their metadata
-        
-        * A Databus version
-        
-        * A Databus artifact
-        
-        * A Databus group
-        
-      
-      The server will try to auto-complete your input and can optionally calculate the required sha256sum and byteSize properties.
-      
-            
-           The input data must be supplied as Json-LD.
-           
-            
-           The input data will be filtered with the following construct queries:
-            
-                * [Construct group](./server/app/common/queries/constructs/construct-group.sparql) query
-              
-                * [Construct version](./server/app/common/queries/constructs/construct-version.sparql) query
-                
-              
-           Each construct query result will then be validated with their corresponding SHACL shape (e.g. group construct query result validated by group SHACL shapes):
-            
-                * [Group SHACL](./server/app/common/shacl/group-shacl.ttl) shapes
-              
-                * [Version SHACL](./server/app/common/shacl/dataid-shacl.ttl) shapes
-      "
-      operationId: "publish"
+        * **Group** — validated against the SHACL shape: [group.shacl](/res/shacl/group.shacl)
+        * **Artifact** — validated against the SHACL shape: [artifact.shacl](/res/shacl/artifact.shacl)
+        * **Version** — validated against the SHACL shape: [version.shacl](/res/shacl/version.shacl)
+        * **Collection** — validated against the SHACL shape: [collection.shacl](/res/shacl/collection.shacl)
+
+        **Hint:** Replace `[YOUR_ACCOUNT_NAME]` in the example body with your actual Databus account name.
+      operationId: "register"
       tags:
         - Main API
       security:
@@ -97,7 +72,7 @@ paths:
             type: string
           description: "Desired detail of the publish report. Can be set to either 'error', 'info' or 'debug'."
           required: false
-          example: "info"
+          example: "error"
       requestBody:
         description: "Metadata in JSONLD. May contain any number of groups, artifacts and datasets"
         required: true
@@ -107,14 +82,13 @@ paths:
               type: object
               example: |
                 {
-                  "@context": "https://downloads.dbpedia.org/databus/context.jsonld",
+                  "@context": "%DATABUS_RESOURCE_BASE_URL%/res/context.jsonld",
                   "@graph": [
                     {
-                      "@type": "Dataset",
-                      "@id": "https://dev.databus.dbpedia.org/<your username>/test_group/test_artifact/2022-02-09#Dataset",
-                      "hasVersion": "2022-02-09",
-                      "title": "test_group test_artifact",
-                      "description": "version of the test_artifact dataset from DBpedia",
+                      "@type": "Version",
+                      "@id": "%DATABUS_RESOURCE_BASE_URL%/[YOUR_ACCOUNT_NAME]/test_group/test_artifact/0.0.1",
+                      "title": "Test Data",
+                      "description": "Test data from the swagger API. This can probably be deleted.",
                       "license": "https://dalicc.net/licenselibrary/Apache-2.0",
                       "distribution": [
                         {
@@ -136,44 +110,7 @@ paths:
                 type: object
                 example: |
                   {
-                    "logLevel": "info",
-                    "log": [
-                      {
-                        "resource": "%DATABUS_RESOURCE_BASE_URL%/%USERNAME%/%GROUP%",
-                        "msg": "Successfully published group <%DATABUS_RESOURCE_BASE_URL%/%USERNAME%/%GROUP%>.",
-                        "payload": {
-                          "@context": "https://downloads.dbpedia.org/databus/context.jsonld",
-                          "@id": "%DATABUS_RESOURCE_BASE_URL%/%USERNAME%/%GROUP%",
-                          "@type": "Group",
-                          "abstract": "%GROUP% datasets from DBpedia",
-                          "description": "%GROUP% datasets from DBpedia",
-                          "title": "%GROUP% Data"
-                        },
-                        "level": "info"
-                      },
-                      {
-                        "resource": "%DATABUS_RESOURCE_BASE_URL%/%USERNAME%/%GROUP%/%ARTIFACT%",
-                        "msg": "Successfully published artifact <%DATABUS_RESOURCE_BASE_URL%/%USERNAME%/%GROUP%/%ARTIFACT%>.",
-                        "payload": {
-                          "@context": "https://downloads.dbpedia.org/databus/context.jsonld",
-                          "@graph": [
-                            {
-                              "@id": "%DATABUS_RESOURCE_BASE_URL%/%USERNAME%/%GROUP%/%ARTIFACT%",
-                              "@type": "Artifact",
-                              "group": "%DATABUS_RESOURCE_BASE_URL%/%USERNAME%/%GROUP%",
-                              "abstract": "%ARTIFACT% data from DBpedia",
-                              "description": "%ARTIFACT% data from DBpedia",
-                              "title": "%ARTIFACT%"
-                            },
-                            {
-                              "@id": "%DATABUS_RESOURCE_BASE_URL%/%USERNAME%/%GROUP%",
-                              "@type": "Group"
-                            }
-                          ]
-                        },
-                        "level": "info"
-                      }
-                    ]
+                    "log": []
                   }
         "403":
           description: "Error: Forbidden. The account failed to authenticate."
@@ -186,8 +123,8 @@ paths:
                     "logLevel": "info",
                     "log": [
                       {
-                        "resource": "%DATABUS_RESOURCE_BASE_URL%/%USERNAME%/%GROUP%",
-                        "msg": "Not allowed to access namespace of group identifier <%DATABUS_RESOURCE_BASE_URL%/%USERNAME%/%GROUP%>.",
+                        "resource": "%DATABUS_RESOURCE_BASE_URL%/[MY_ACCOUNT_NAME]/%GROUP%",
+                        "msg": "Not allowed to access namespace of group identifier <%DATABUS_RESOURCE_BASE_URL%/[MY_ACCOUNT_NAME]/%GROUP%>.",
                         "level": "error"
                       }
                     ]
@@ -279,7 +216,7 @@ paths:
           schema:
             type: string
           required: true
-          example: '%ARTIFACT%'
+          example: 'Test Data'
         - name: typeName
           in: query
           description: The type of entities to return. White space separated list of one or multiples of
@@ -291,21 +228,7 @@ paths:
           schema:
             type: string
           required: false
-          example: 'Artifact'
-        - name: part
-          in: query
-          description: A query for one or multiple parta of the entity uri (white space separated list).
-          schema:
-            type: string
-          required: false
-          example: ''
-        - name: partRequired
-          in: query
-          description: If set to true, results without a match on the part field are omitted. 
-          schema:
-            type: boolean
-          required: false
-          example: 'true'
+          example: 'Version'
       responses:
         "200":
           description: "OK"
@@ -313,33 +236,36 @@ paths:
             application/json:
               schema:
                 type: object
-                example: '{
-                  "docs": [
-                    {
-                      "typeName": [
-                        "Artifact"
-                      ],
-                      "score": [
-                        "337.63354"
-                      ],
-                      "label": [
-                        "%GROUP%s %ARTIFACT%"
-                      ],
-                      "resource": [
-                        "%DATABUS_RESOURCE_BASE_URL%/%USERNAME%/%GROUP%/%ARTIFACT%"
-                      ],
-                      "part": [
-                        "%USERNAME%",
-                        "%GROUP%",
-                        "%ARTIFACT%"
-                      ]
-                    }
-                  ],
-                  "query": "%ARTIFACT%"
-                  
-                }'
-        "404":
-          description: "Error: Not Found."
+                example: |
+                  {
+                    "docs": [
+                      {
+                        "score": [
+                          "346.7309"
+                        ],
+                        "part": [
+                          "2022-02-09",
+                          "test_artifact"
+                        ],
+                        "typeName": [
+                          "Version"
+                        ],
+                        "publisher": [
+                          "[YOUR_ACCOUNT_NAME]"
+                        ],
+                        "id": [
+                          "%DATABUS_RESOURCE_BASE_URL%/[YOUR_ACCOUNT_NAME]/test_group/test_artifact/2022-02-09"
+                        ],
+                        "label": [
+                          "<B>Test</B> <B>Data</B>"
+                        ],
+                        "abstract": [
+                          "<B>Test</B> <B>data</B> from the swagger API. This can probably be deleted."
+                        ]
+                      }
+                    ],
+                    "query": "Test Data"
+                  }
   /{account}/{group}:
     get:
       summary: "Get Group"
@@ -354,7 +280,7 @@ paths:
           schema:
             type: string
           required: true
-          example: '%USERNAME%'
+          example: '[MY_ACCOUNT_NAME]'
         - name: group
           in: path
           description: target group identifier
@@ -371,8 +297,8 @@ paths:
                 type: object
                 example: |
                   {
-                    "@context": "https://downloads.dbpedia.org/databus/context.jsonld",
-                    "@id": "%DATABUS_RESOURCE_BASE_URL%/%USERNAME%/%GROUP%",
+                    "@context": "%DATABUS_RESOURCE_BASE_URL%/res/context.jsonld",
+                    "@id": "%DATABUS_RESOURCE_BASE_URL%/[MY_ACCOUNT_NAME]/%GROUP%",
                     "@type": "Group"
                   }
         "404":
@@ -398,7 +324,7 @@ paths:
           schema:
             type: string
           required: true
-          example: '%USERNAME%'
+          example: '[MY_ACCOUNT_NAME]'
         - name: group
           in: path
           description: target group identifier
@@ -434,7 +360,7 @@ paths:
           schema:
             type: string
           required: true
-          example: '%USERNAME%'
+          example: '[MY_ACCOUNT_NAME]'
         - name: group
           in: path
           description: group identifier
@@ -458,7 +384,7 @@ paths:
                 type: object
                 example: |
                   {
-                    "@context": "https://downloads.dbpedia.org/databus/context.jsonld",
+                    "@context": "%DATABUS_RESOURCE_BASE_URL%/res/context.jsonld",
                     "@graph": [
                       {
                         "@id": "https://dev.databus.dbpedia.org/dnkg/raw-exports/dnb",
@@ -469,7 +395,7 @@ paths:
                         "@type": "Artifact"
                       },
                       {
-                        "@id": "https://dev.databus.dbpedia.org/%USERNAME%/cleaned/geonames",
+                        "@id": "https://dev.databus.dbpedia.org/[MY_ACCOUNT_NAME]/cleaned/geonames",
                         "@type": "Artifact"
                       },
                       {
@@ -537,7 +463,7 @@ paths:
           schema:
             type: string
           required: true
-          example: '%USERNAME%'
+          example: '[MY_ACCOUNT_NAME]'
         - name: group
           in: path
           description: target group identifier
@@ -579,7 +505,7 @@ paths:
           schema:
             type: string
           required: true
-          example: '%USERNAME%'
+          example: '[MY_ACCOUNT_NAME]'
         - name: group
           in: path
           description: group identifier
@@ -610,7 +536,7 @@ paths:
                 type: object
                 example: |
                   {
-                    "@context": "https://downloads.dbpedia.org/databus/context.jsonld",
+                    "@context": "%DATABUS_RESOURCE_BASE_URL%/res/context.jsonld",
                     "@graph": [
                       {
                         "@id": "https://dev.databus.dbpedia.org/denis/lodcloud-crawl/judaicalink/2022-10-28#judaicalink_distinctid=id1_status=500_type=other.file",
@@ -697,7 +623,7 @@ paths:
           schema:
             type: string
           required: true
-          example: '%USERNAME%'
+          example: '[MY_ACCOUNT_NAME]'
         - name: group
           in: path
           description: group identifier
@@ -740,7 +666,7 @@ paths:
           schema:
             type: string
           required: true
-          example: '%USERNAME%'
+          example: '[MY_ACCOUNT_NAME]'
         - name: group
           in: path
           description: group identifier
@@ -793,7 +719,7 @@ paths:
           schema:
             type: string
           required: true
-          example: '%USERNAME%'
+          example: '[MY_ACCOUNT_NAME]'
         - name: id
           in: path
           description: the collection identifier
@@ -820,9 +746,9 @@ paths:
                   		GRAPH ?g
                   		{
                   			{
-                  				?dataset databus:group <%DATABUS_RESOURCE_BASE_URL%/%USERNAME%/yourCollection> .
+                  				?dataset databus:group <%DATABUS_RESOURCE_BASE_URL%/[MY_ACCOUNT_NAME]/yourCollection> .
                   				{
-                  					?dataset databus:artifact <%DATABUS_RESOURCE_BASE_URL%/%USERNAME%/yourCollection/first> .
+                  					?dataset databus:artifact <%DATABUS_RESOURCE_BASE_URL%/[MY_ACCOUNT_NAME]/yourCollection/first> .
                   				}
                   			}
                   			?dataset dcat:distribution ?distribution .
@@ -834,7 +760,7 @@ paths:
               schema:
                 type: object
                 example: '{
-                  "@id": "%DATABUS_RESOURCE_BASE_URL%/%USERNAME%/%GROUP%",
+                  "@id": "%DATABUS_RESOURCE_BASE_URL%/[MY_ACCOUNT_NAME]/%GROUP%",
                   "@type": "databus:Group",
                   "description": "%GROUP% datasets from DBpedia",
                   "title": "%GROUP% Data",
@@ -878,7 +804,7 @@ paths:
           schema:
             type: string
           required: true
-          example: '%USERNAME%'
+          example: '[MY_ACCOUNT_NAME]'
         - name: id
           in: path
           description: the collection identifier
@@ -905,7 +831,7 @@ paths:
           schema:
             type: string
           required: true
-          example: '%DATABUS_RESOURCE_BASE_URL%/%USERNAME%/collections/%GROUP%-%ARTIFACT%'
+          example: '%DATABUS_RESOURCE_BASE_URL%/[MY_ACCOUNT_NAME]/collections/%GROUP%-%ARTIFACT%'
       responses:
         "200":
           description: "OK"
@@ -940,7 +866,7 @@ paths:
           schema:
             type: string
           required: true
-          example: '%USERNAME%'
+          example: '[MY_ACCOUNT_NAME]'
       requestBody:
         description: "Account data as JSONLD."
         required: true
@@ -949,23 +875,23 @@ paths:
             schema:
               type: object
               example: '{
-                "@context": "https://downloads.dbpedia.org/databus/context.jsonld",
+                "@context": "%DATABUS_RESOURCE_BASE_URL%/res/context.jsonld",
                 "@graph": [
                   {
-                      "@id": "%DATABUS_RESOURCE_BASE_URL%/%USERNAME%",
+                      "@id": "%DATABUS_RESOURCE_BASE_URL%/[MY_ACCOUNT_NAME]",
                       "@type": "foaf:PersonalProfileDocument",
-                      "maker": "%DATABUS_RESOURCE_BASE_URL%/%USERNAME%#this",
-                      "primaryTopic": "%DATABUS_RESOURCE_BASE_URL%/%USERNAME%#this"
+                      "maker": "%DATABUS_RESOURCE_BASE_URL%/[MY_ACCOUNT_NAME]#this",
+                      "primaryTopic": "%DATABUS_RESOURCE_BASE_URL%/[MY_ACCOUNT_NAME]#this"
                   },
                   {
-                      "@id": "%DATABUS_RESOURCE_BASE_URL%/%USERNAME%#this",
+                      "@id": "%DATABUS_RESOURCE_BASE_URL%/[MY_ACCOUNT_NAME]#this",
                       "@type": [
                           "dbo:DBpedian",
                           "foaf:Person"
                       ],
-                      "name": "%USERNAME%",
+                      "name": "[MY_ACCOUNT_NAME]",
                       "rdfs:comment": "Hello Databus!",
-                      "account": "%DATABUS_RESOURCE_BASE_URL%/%USERNAME%"
+                      "account": "%DATABUS_RESOURCE_BASE_URL%/[MY_ACCOUNT_NAME]"
                   }
                 ]
               }'
@@ -997,7 +923,7 @@ paths:
           schema:
             type: string
           required: true
-          example: '%USERNAME%'
+          example: '[MY_ACCOUNT_NAME]'
       responses:
         "200":
           description: "OK"
@@ -1061,21 +987,21 @@ paths:
                         "modulus": "a1e12228e4d931cc1cc00f53822f3c759fe3a66b692fab0df625f704ee4a03e25ec6bd6af7408cb070702dd4b5245a438c697c8e0243989459dc4bd90269116355a763d9f48ba23d4cfec5d6189606b160dd42ed5deb5a515306df2684d8070bac3e61d5f91c481b81163630877be42207547523ebe378ce44df836a5db28ca50b3cda007f1a9a8734c73a620e6aabd2abda8c3ba52ecd41fba866a66c17f6d713abf24983ef5074bb9eac8abf9e36979cd8f87441e8d500889c2efba793b7d0009cc6b14b8dc1466c6e244a0d907181f708e69a02e417fce2786ecb11403e455abf458a99131ca62a31981757e3eb7b00ff30942b397b879b9485d4fbdf7c43"
                       },
                       {
-                        "@id": "%DATABUS_RESOURCE_BASE_URL%/%USERNAME%",
+                        "@id": "%DATABUS_RESOURCE_BASE_URL%/[MY_ACCOUNT_NAME]",
                         "@type": "foaf:PersonalProfileDocument",
-                        "maker": "%DATABUS_RESOURCE_BASE_URL%/%USERNAME%#this",
-                        "primaryTopic": "%DATABUS_RESOURCE_BASE_URL%/%USERNAME%#this"
+                        "maker": "%DATABUS_RESOURCE_BASE_URL%/[MY_ACCOUNT_NAME]#this",
+                        "primaryTopic": "%DATABUS_RESOURCE_BASE_URL%/[MY_ACCOUNT_NAME]#this"
                       },
                       {
-                        "@id": "%DATABUS_RESOURCE_BASE_URL%/%USERNAME%#this",
+                        "@id": "%DATABUS_RESOURCE_BASE_URL%/[MY_ACCOUNT_NAME]#this",
                         "@type": [
                           "foaf:Person",
                           "dbo:DBpedian"
                         ],
                         "comment": "Hello Databus!",
                         "key": "_:b0",
-                        "account": "%DATABUS_RESOURCE_BASE_URL%/%USERNAME%",
-                        "name": "%USERNAME%"
+                        "account": "%DATABUS_RESOURCE_BASE_URL%/[MY_ACCOUNT_NAME]",
+                        "name": "[MY_ACCOUNT_NAME]"
                       }
                     ]
                   }
@@ -1218,7 +1144,7 @@ paths:
               type: object
               example: |
                 {
-                  "@context": "https://downloads.dbpedia.org/databus/context.jsonld",
+                  "@context": "%DATABUS_RESOURCE_BASE_URL%/res/context.jsonld",
                   "@graph": {
                     "@type": [ "Version", "Dataset" ],
                     "@id": "%DATABUS_RESOURCE_BASE_URL%/%ACCOUNT%/%GROUP%/%ARTIFACT%/%VERSION%",
@@ -1246,8 +1172,8 @@ paths:
               schema:
                 type: string
                 example: 'Databus Tractate Version 1.0
-                  %DATABUS_RESOURCE_BASE_URL%/%USERNAME%#this
-                  %DATABUS_RESOURCE_BASE_URL%/%USERNAME%/%GROUP%/%ARTIFACT%/%VERSION%
+                  %DATABUS_RESOURCE_BASE_URL%/[MY_ACCOUNT_NAME]#this
+                  %DATABUS_RESOURCE_BASE_URL%/[MY_ACCOUNT_NAME]/%GROUP%/%ARTIFACT%/%VERSION%
                   http://creativecommons.org/licenses/by/4.0/
                   d61a05ca4810367f361f17500304a168aab27a3119c93a18c00bce1775dfd6b1'
   /api/tractate/v1/verify:
@@ -1265,7 +1191,7 @@ paths:
             schema:
               type: object
               example: '{
-                "@context": "https://downloads.dbpedia.org/databus/context.jsonld",
+                "@context": "%DATABUS_RESOURCE_BASE_URL%/res/context.jsonld",
                 "@graph": [
                     {
                       "@id": "_:b0",
@@ -1276,36 +1202,36 @@ paths:
                       }
                     },
                     {
-                      "@id": "%DATABUS_RESOURCE_BASE_URL%/%USERNAME%/%GROUP%/%ARTIFACT%",
+                      "@id": "%DATABUS_RESOURCE_BASE_URL%/[MY_ACCOUNT_NAME]/%GROUP%/%ARTIFACT%",
                       "@type": "dataid:Artifact"
                     },
                     {
-                      "@id": "%DATABUS_RESOURCE_BASE_URL%/%USERNAME%/%GROUP%/%ARTIFACT%/%VERSION%",
+                      "@id": "%DATABUS_RESOURCE_BASE_URL%/[MY_ACCOUNT_NAME]/%GROUP%/%ARTIFACT%/%VERSION%",
                       "@type": "dataid:Version"
                     },
                     {
-                      "@id": "%DATABUS_RESOURCE_BASE_URL%/%USERNAME%/%GROUP%/%ARTIFACT%/%VERSION%#Dataset",
+                      "@id": "%DATABUS_RESOURCE_BASE_URL%/[MY_ACCOUNT_NAME]/%GROUP%/%ARTIFACT%/%VERSION%#Dataset",
                       "@type": "Dataset",
-                      "artifact": "%DATABUS_RESOURCE_BASE_URL%/%USERNAME%/%GROUP%/%ARTIFACT%",
-                      "group": "%DATABUS_RESOURCE_BASE_URL%/%USERNAME%/%GROUP%",
-                      "version": "%DATABUS_RESOURCE_BASE_URL%/%USERNAME%/%GROUP%/%ARTIFACT%/%VERSION%",
+                      "artifact": "%DATABUS_RESOURCE_BASE_URL%/[MY_ACCOUNT_NAME]/%GROUP%/%ARTIFACT%",
+                      "group": "%DATABUS_RESOURCE_BASE_URL%/[MY_ACCOUNT_NAME]/%GROUP%",
+                      "version": "%DATABUS_RESOURCE_BASE_URL%/[MY_ACCOUNT_NAME]/%GROUP%/%ARTIFACT%/%VERSION%",
                       "description": "%GROUP% version of the %ARTIFACT% dataset from DBpedia",
                       "hasVersion": "%VERSION%",
                       "issued": "2022-02-11T13:28:58.132Z",
                       "license": "http://creativecommons.org/licenses/by/4.0/",
                       "modified": "2022-02-11T13:28:58.132Z",
-                      "publisher": "%DATABUS_RESOURCE_BASE_URL%/%USERNAME%#this",
+                      "publisher": "%DATABUS_RESOURCE_BASE_URL%/[MY_ACCOUNT_NAME]#this",
                       "title": "%GROUP% %ARTIFACT%",
-                      "distribution": "%DATABUS_RESOURCE_BASE_URL%/%USERNAME%/%GROUP%/%ARTIFACT%/%VERSION%#%ARTIFACT%.ttl",
+                      "distribution": "%DATABUS_RESOURCE_BASE_URL%/[MY_ACCOUNT_NAME]/%GROUP%/%ARTIFACT%/%VERSION%#%ARTIFACT%.ttl",
                       "proof": {
                           "@id": "_:b0"
                       }
                     },
                     {
-                      "@id": "%DATABUS_RESOURCE_BASE_URL%/%USERNAME%/%GROUP%/%ARTIFACT%/%VERSION%#%ARTIFACT%.ttl",
+                      "@id": "%DATABUS_RESOURCE_BASE_URL%/[MY_ACCOUNT_NAME]/%GROUP%/%ARTIFACT%/%VERSION%#%ARTIFACT%.ttl",
                       "@type": "Part",
                       "compression": "none",
-                      "file": "%DATABUS_RESOURCE_BASE_URL%/%USERNAME%/%GROUP%/%ARTIFACT%/%VERSION%/%ARTIFACT%.ttl",
+                      "file": "%DATABUS_RESOURCE_BASE_URL%/[MY_ACCOUNT_NAME]/%GROUP%/%ARTIFACT%/%VERSION%/%ARTIFACT%.ttl",
                       "formatExtension": "ttl",
                       "formatExtension": "ttl",
                       "sha256sum": "d61a05ca4810367f361f17500304a168aab27a3119c93a18c00bce1775dfd6b1",

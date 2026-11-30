@@ -1,6 +1,7 @@
 const axios = require('axios');
 const DatabusMessage = require('../databus-message');
 const Constants = require('../constants');
+const GstoreResource = require('../../api/lib/gstore-resource');
 
 // Constants for URLs and headers
 const prefix = encodeURIComponent(`${process.env.DATABUS_RESOURCE_BASE_URL}/`);
@@ -29,8 +30,11 @@ class GstoreHelper {
     }
   }
 
-  static async save(repo, path, content) {
-    const url = buildSaveUrl(repo, path);
+  /**
+   * @param {boolean} commit - false overwrites the document without a git commit (volatile data)
+   */
+  static async save(repo, path, content, commit = true) {
+    const url = buildSaveUrl(repo, path) + (commit ? '' : '&commit=false');
 
     try {
       await axios.post(url, content, {
