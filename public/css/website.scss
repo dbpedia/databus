@@ -730,6 +730,16 @@ a.navbar-item.is-active, a.navbar-item {
   color: #333;
 }
 
+.file-browser-table {
+  // Keep the table's minimum width from widening the surrounding Bulma column.
+  contain: inline-size;
+}
+
+.file-browser-value {
+  min-width: 10em;
+  overflow-wrap: anywhere;
+}
+
 .icon.has-margin-right {
   margin-right: 0.5em !important;
 }
