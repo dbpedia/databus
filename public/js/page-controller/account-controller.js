@@ -38,6 +38,11 @@ function highlightHtml(result, fallback) {
   return html + escapeHtml(text.slice(last));
 }
 
+function hasExactTitleOrName(resource, lowercaseQuery) {
+  return resource.title?.toLowerCase() === lowercaseQuery ||
+    resource.name?.toLowerCase() === lowercaseQuery;
+}
+
 var DEFAULT_IMAGE = "https://picsum.photos/id/223/320/320";
 
 // Controller for the header section
@@ -243,6 +248,7 @@ function AccountPageController($scope, $http, $location, collectionManager, $sce
   $scope.filterHome = function () {
     var groups = $scope.publishedData.groups || [];
     var query = ($scope.homeSearch.input || '').trim();
+    var lowercaseQuery = query.toLowerCase();
     var groupHits = {};
     var artifactHits = {};
 
@@ -256,17 +262,39 @@ function AccountPageController($scope, $http, $location, collectionManager, $sce
       });
       fuzzysort.go(query, artifacts, { keys: ['title', 'name', 'abstract'], threshold: 0, limit: 0 }).forEach(function (hit) {
         if (!artifactHits[hit.obj.group]) artifactHits[hit.obj.group] = [];
-        artifactHits[hit.obj.group].push(hit);
+        artifactHits[hit.obj.group].push({ hit: hit, exact: hasExactTitleOrName(hit.obj, lowercaseQuery) });
       });
     }
 
-    $scope.homeTree = groups.filter(function (group) {
+    var matches = groups.filter(function (group) {
       return !query || groupHits[group.uri] || artifactHits[group.uri];
     }).map(function (group) {
-      var childHits = artifactHits[group.uri] || [];
       var groupHit = groupHits[group.uri];
+      var children = artifactHits[group.uri] || [];
+      // Fuzzysort already orders children by score. Move exact matches to the front.
+      var score = Math.max(groupHit?.score ?? 0, children[0]?.hit.score ?? 0);
+      children.sort(function (a, b) { return Number(b.exact) - Number(a.exact); });
+      return {
+        group: group,
+        groupHit: groupHit,
+        childHits: children.map(function (child) { return child.hit; }),
+        exactGroup: !!groupHit && hasExactTitleOrName(group, lowercaseQuery),
+        exactArtifact: children[0]?.exact ?? false,
+        score: score
+      };
+    });
+
+    if (query) {
+      matches.sort(function (a, b) {
+        return Number(b.exactGroup) - Number(a.exactGroup) ||
+          Number(b.exactArtifact) - Number(a.exactArtifact) ||
+          b.score - a.score;
+      });
+    }
+
+    $scope.homeTree = matches.map(function ({ group, groupHit, childHits }) {
       var segment = group.name || DatabusUtils.uriToResourceName(group.uri);
-      var artifacts = (query && childHits.length ? childHits : (group.artifacts || []).map(function (artifact) {
+      var artifacts = (childHits.length ? childHits : (group.artifacts || []).map(function (artifact) {
         return { obj: artifact };
       })).map(function (hit) {
         var artifactSegment = hit.obj.name || DatabusUtils.uriToResourceName(hit.obj.uri);
