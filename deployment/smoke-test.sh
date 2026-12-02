@@ -1,53 +1,34 @@
 #!/bin/bash
-# Smoke test for a deployed Databus: UI, API and download counting.
+# Post-deployment smoke test for a live Databus. Thin wrapper around deployment/smoke-test/run.ts (Node 22.18+ or 24).
 #
-# Usage: ./smoke-test.sh <databus-url> <test-file-uri> [wait-seconds]
-#   e.g. ./smoke-test.sh https://databus.dev.dbpedia.link https://databus.dev.dbpedia.link/acc/group/art/1.0/test.ttl
+# Usage: SMOKE_TEST_USERNAME=<user> SMOKE_TEST_PASSWORD=<password> ./smoke-test.sh <databus-url> [count-wait-seconds]
+#   e.g. SMOKE_TEST_USERNAME=databus-smoke-test SMOKE_TEST_PASSWORD=... ./smoke-test.sh https://databus.dev.dbpedia.link
 #
-# <test-file-uri> should be a designated test file: every run adds one download to it.
-# [wait-seconds] must be larger than METRICS_FLUSH_INTERVAL of the server (default 60).
+# All settings and the report are described in deployment/smoke-test/README.md.
+# Any SMOKE_TEST_* variable already set in the environment is kept.
 
-DATABUS_URL=${1%/}
-FILE_URI=$2
-WAIT=${3:-60}
+set -euo pipefail
 
-if [ -z "$DATABUS_URL" ] || [ -z "$FILE_URI" ]; then
-  echo "Usage: $0 <databus-url> <test-file-uri> [wait-seconds]"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+if [ $# -lt 1 ]; then
+  echo "Usage: SMOKE_TEST_USERNAME=<user> SMOKE_TEST_PASSWORD=<password> $0 <databus-url> [count-wait-seconds]"
   exit 2
 fi
 
-FAILED=0
-check() { if [ "$2" = "$3" ]; then echo "[OK]   $1"; else echo "[FAIL] $1 (expected $3, got $2)"; FAILED=1; fi; }
+export SMOKE_TEST_BASE_URL="$1"
+shift
 
-get_count() {
-  curl -s -m 20 -H "Accept: text/csv" --data-urlencode "query=SELECT (COALESCE(MAX(?c), 0) AS ?count) WHERE { OPTIONAL { <$FILE_URI> <https://dataid.dbpedia.org/databus#downloadCount> ?c } }" \
-    "$DATABUS_URL/sparql" | tail -n 1 | tr -d '"\r'
-}
-
-check "Web UI is accessible" "$(curl -s -m 20 -o /dev/null -w '%{http_code}' -H 'Accept: text/html' "$DATABUS_URL/")" 200
-check "SPARQL API is responding" "$(curl -s -m 20 -o /dev/null -w '%{http_code}' --data-urlencode 'query=ASK {}' "$DATABUS_URL/sparql")" 200
-
-BEFORE=$(get_count)
-if ! [[ "$BEFORE" =~ ^[0-9]+$ ]]; then
-  check "Download count of test file is readable" "$BEFORE" "a number"
-  exit 1
-fi
-echo "[OK]   Download count of test file is readable ($BEFORE)"
-
-check "Test file redirects to its download URL" "$(curl -s -m 20 -o /dev/null -w '%{http_code}' "$FILE_URI")" 307
-
-AFTER=$BEFORE
-for ((i = 0; i < WAIT; i += 5)); do
-  sleep 5
-  AFTER=$(get_count)
-  [ "$AFTER" -gt "$BEFORE" ] 2>/dev/null && break
-done
-
-if [ "$AFTER" -gt "$BEFORE" ] 2>/dev/null; then
-  echo "[OK]   Download was counted ($BEFORE -> $AFTER)"
-else
-  echo "[FAIL] Download was not counted within ${WAIT}s (count still $AFTER)"
-  FAILED=1
+# The old second argument, a designated test file URI, is no longer used: every run counts a download
+# of a file it publishes itself.
+if [ $# -gt 0 ] && [[ "$1" =~ ^https?:// ]]; then
+  echo "Warning: the <test-file-uri> argument is deprecated and ignored; each run uses its own test file." >&2
+  shift
 fi
 
-exit $FAILED
+if [ $# -gt 0 ]; then
+  export SMOKE_TEST_COUNT_WAIT="$1"
+  shift
+fi
+
+exec node "$SCRIPT_DIR/smoke-test/run.ts" "$@"
