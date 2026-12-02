@@ -42,13 +42,21 @@ test('READ AS TURTLE: group can be read as turtle and turtle ends with a newline
   assert.ok(quads.length > 0, 'Turtle should contain at least one triple');
 });
 
+/** Index requests sent before the delete, so only the delete's own requests count */
+let indexSince = 0;
+
 test('DELETE: group can be deleted', async () => {
+  indexSince = await TestHarness.settledIndexRequestCount();
   const res = await rp(TestHarness.deleteOptions(groupUri()));
   assert.is(res.statusCode, 204);
 });
 
 test('READ: group is gone after deletion', async () => {
   await TestHarness.assertStatus(TestHarness.getOptions(groupUri()), 404);
+});
+
+test('INDEX: deleting the group drops it from the search index', async () => {
+  await TestHarness.waitForIndexRequest('/api/index/delete', groupUri(), indexSince);
 });
 
 test.after(async () => {

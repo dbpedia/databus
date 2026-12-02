@@ -5,6 +5,7 @@ const Constants = require('../../common/constants.js');
 const DatabusUris = require('../../../../public/js/utils/databus-uris');
 var sparql = require('../../common/queries/sparql');
 var GstoreHelper = require('../../common/utils/gstore-helper');
+const { requestSearchIndexUpdate } = require('../../common/utils/search-index.js');
 var exec = require('../../common/execute-query');
 const UriUtils = require('../../common/utils/uri-utils');
 const getLinkedData = require('../../common/get-linked-data');
@@ -73,7 +74,10 @@ module.exports = function (router, protector) {
       // Return failure
       if (!deleteResult.isSuccess) {
         res.status(500).send(deleteResult);
+        return;
       }
+
+      requestSearchIndexUpdate(collectionUri);
 
       // Return success
       res.status(204).send('Collection deleted successfully.\n');

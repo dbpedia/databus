@@ -63,13 +63,22 @@ test('DELETE: deleting non-empty artifact returns conflict', async () => {
   await TestHarness.assertStatus(TestHarness.deleteOptions(artifactUri()), 409);
 });
 
+/** Index requests sent before the delete, so only the delete's own requests count */
+let indexSince = 0;
+
 test('DELETE: version can be deleted', async () => {
+  indexSince = await TestHarness.settledIndexRequestCount();
   const res = await rp(TestHarness.deleteOptions(versionUri()));
   assert.is(res.statusCode, 204);
 });
 
 test('READ: version is gone after deletion', async () => {
   await TestHarness.assertStatus(TestHarness.getOptions(versionUri()), 404);
+});
+
+test('INDEX: deleting the version drops it from the search index and re-indexes its artifact', async () => {
+  await TestHarness.waitForIndexRequest('/api/index/delete', versionUri(), indexSince);
+  await TestHarness.waitForIndexRequest('/api/index/run', artifactUri(), indexSince);
 });
 
 test.after(async () => {

@@ -24,6 +24,8 @@ jsonld.documentLoader = async (url) => {
 
 const store = new Store();
 const docs = new Map();
+/** @type {{ route: string, values: string|null }[]} */
+const indexRequests = [];
 let chain = Promise.resolve();
 
 function locked(fn) {
@@ -322,8 +324,23 @@ async function handle(req, res) {
     return;
   }
 
+  // Test-only: the index requests received so far, oldest first
+  if (pathname === '/api/index/requests' && req.method === 'GET') {
+    send(res, 200, indexRequests, 'application/json');
+    return;
+  }
+
+  // Lookup's index routes: nothing is indexed (search reads the store), but the requests
+  // are recorded so tests can check that the Databus asked for them
   if (pathname.startsWith('/api/index/')) {
-    await readBody(req);
+    const body = await readBody(req);
+    let values = null;
+    try {
+      values = parseMultipart(body, req.headers['content-type']).values ?? null;
+    } catch {
+      // no multipart body
+    }
+    indexRequests.push({ route: pathname, values });
     send(res, 200, {}, 'application/json');
     return;
   }

@@ -8,6 +8,7 @@ const publishResource = require('../lib/publish-resource.js');
 var sparql = require('../../common/queries/sparql.js');
 const axios = require('axios');
 var GstoreHelper = require('../../common/utils/gstore-helper.js');
+const { requestSearchIndexUpdate } = require('../../common/utils/search-index.js');
 const UriUtils = require('../../common/utils/uri-utils.js');
 const getLinkedData = require('../../common/get-linked-data.js');
 var cors = require('cors');
@@ -160,6 +161,10 @@ module.exports = function (router, protector) {
       res.status(result.error.status).send(`Failed to delete version <${versionUri}>: ${result.error.message}`);
       return;
     }
+
+    // Drop the version from the search index; its artifact's entry depends on its versions
+    requestSearchIndexUpdate(versionUri);
+    requestSearchIndexUpdate(UriUtils.createResourceUri([req.params.account, req.params.group, req.params.artifact]));
 
     res.status(204).send(`The version <${versionUri}> has been deleted.`);
   });

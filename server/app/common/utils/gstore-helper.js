@@ -1,5 +1,4 @@
 const axios = require('axios');
-const DatabusMessage = require('../databus-message');
 const Constants = require('../constants');
 const GstoreResource = require('../../api/lib/gstore-resource');
 
@@ -58,17 +57,9 @@ class GstoreHelper {
       await axios.delete(url);
 
       console.log("Resource deleted");
-      
-      // TODO handle drop from index on delete!
-      /**
-      if (process.send != undefined) {
-        process.send({
-          id: DatabusMessage.REQUEST_SEARCH_INDEX_REBUILD,
-          resource: versionGraphUri
-        });
-      } */
 
-      
+      // The delete routes request the search index update (requestSearchIndexUpdate):
+      // only they know the resource URI
       return { isSuccess: true };
     } catch (err) {
 
