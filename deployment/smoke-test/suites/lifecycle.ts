@@ -19,6 +19,8 @@ const C = {
   deleteA: 'Delete version 2.0.0 and artifact A',
   group409: 'Deleting non-empty group is refused (409)',
   deleteGroup: 'Delete artifact B and the group',
+  searchFinds: 'Search finds the published group, artifacts and versions',
+  searchGone: 'Search no longer finds the deleted resources',
 };
 
 const short = (plan: Plan, uri: string): string => uri.slice(plan.group.length + 1) || uri;
@@ -124,6 +126,14 @@ async function read({ checks, plan, state, config, databus }: Context): Promise<
     const missing = expected.filter((uri) => !found.has(uri));
     if (missing.length > 0) throw new Error(`missing: ${missing.map((u) => short(plan, u)).join(', ')}`);
   }, timeout), { dependsOn: [C.publishA1, C.publishA2, C.publishB1] });
+
+  checks.setPhase('search');
+  await checks.run(C.searchFinds, () => poll(async () => {
+    const found = new Set(await databus.searchUnder(plan.group, plan.accountName));
+    const expected = [plan.group, plan.artifactA, plan.artifactB, ...plan.versions.map((v) => v.uri)];
+    const missing = expected.filter((uri) => !found.has(uri));
+    if (missing.length > 0) throw new Error(`search does not find ${missing.map((u) => short(plan, u)).join(', ')}`);
+  }, timeout), { dependsOn: [C.publishA1, C.publishA2, C.publishB1] });
 }
 
 async function remove({ checks, plan, config, databus }: Context): Promise<void> {
@@ -185,6 +195,13 @@ async function remove({ checks, plan, config, databus }: Context): Promise<void>
       if (left.length > 0) throw new Error(`SPARQL still returns ${left.map((r) => short(plan, r.uri)).join(', ')}`);
     }, timeout);
   }, { dependsOn: [C.deleteA, C.group409] });
+
+  // Deleted resources must also leave the search index, not only the database (#305).
+  // Depends on searchFinds, so it cannot pass just because search finds nothing at all.
+  await checks.run(C.searchGone, () => poll(async () => {
+    const left = await databus.searchUnder(plan.group, plan.accountName);
+    if (left.length > 0) throw new Error(`search still finds ${left.map((u) => short(plan, u)).join(', ')}`);
+  }, timeout), { dependsOn: [C.deleteGroup, C.searchFinds] });
 }
 
 export { publish, read, remove, C, nodes, field };

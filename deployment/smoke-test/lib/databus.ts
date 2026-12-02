@@ -84,6 +84,24 @@ function createDatabus(http: Http) {
     return rows.map((r) => r.v).sort();
   }
 
+  /**
+   * URIs that Databus search (/api/search, the Lookup index) returns for an account's resources
+   * matching query, limited to the group and everything under it.
+   */
+  async function searchUnder(group: string, publisher: string, query = 'smoke'): Promise<string[]> {
+    const res = await http.request('GET', `/api/search?query=${encodeURIComponent(query)}&publisher=${encodeURIComponent(publisher)}`, { accept: 'application/json' });
+    expectStatus(res, 200, 'GET /api/search');
+    let docs: unknown;
+    try {
+      docs = res.json().docs;
+    } catch (_) {
+      throw new Error('GET /api/search: the answer is not JSON');
+    }
+    if (!Array.isArray(docs)) throw new Error('GET /api/search: the answer has no docs list');
+    const ids = docs.flatMap((d: { id?: unknown }) => (Array.isArray(d.id) ? d.id : [d.id])).filter((id): id is string => typeof id === 'string');
+    return [...new Set(ids.filter((id) => id === group || id.startsWith(`${group}/`)))].sort();
+  }
+
   /** Groups whose URI starts with the given prefix. */
   async function groupsWithPrefix(prefix: string): Promise<string[]> {
     const rows = await http.sparql(`
@@ -156,7 +174,7 @@ function createDatabus(http: Http) {
 
   return {
     getLd, exists, expectExists, resourcesUnder, versionsOf, groupsWithPrefix, downloadCount, del, deleteGroupTree,
-    createAccount, deleteAccount, createApiKey, deleteApiKey, ownedSmokeAccounts,
+    createAccount, deleteAccount, createApiKey, deleteApiKey, ownedSmokeAccounts, searchUnder,
   };
 }
 

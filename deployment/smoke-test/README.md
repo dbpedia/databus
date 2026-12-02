@@ -54,9 +54,10 @@ is skipped, but the UI checks still run.
 | publish | Through `POST /api/publish` with the new key: the group with artifact A version 1.0.0, then version 2.0.0 of artifact A, then artifact B with version 1.0.0. |
 | read | The group's JSON-LD lists artifacts A and B. Artifact A lists both versions. Every version has the published distribution (download URL, format, sha256). |
 | sparql | `/sparql` returns exactly the two versions of artifact A, and all six resources of the run. |
+| search | `/api/search` (the Lookup index), filtered to the run's account, finds all six resources of the run. |
 | auth | Publishing and deleting without `x-api-key` gives 401. Publishing with an unknown key gives 401 or 403. Nothing changes. |
 | downloads | The file URI of artifact B 1.0.0 answers 307 with `Location` set to the download URL. Its `databus:downloadCount` then goes up. |
-| delete | Bottom-up, as the API requires. Deleting 1.0.0 of A keeps 2.0.0. Deleting A while it still has a version gives 409. Deleting 2.0.0 and then A removes A and keeps B. Deleting the group while B still exists gives 409. Deleting B's version, B and the group leaves nothing. Every step is checked over JSON-LD (200/404) and over SPARQL. |
+| delete | Bottom-up, as the API requires. Deleting 1.0.0 of A keeps 2.0.0. Deleting A while it still has a version gives 409. Deleting 2.0.0 and then A removes A and keeps B. Deleting the group while B still exists gives 409. Deleting B's version, B and the group leaves nothing. Every step is checked over JSON-LD (200/404) and over SPARQL. Finally `/api/search` must no longer find any of the six resources; skipped if search never found them. |
 | account | Revokes the API key: a publish with it then gives 401. Deletes the account: it then gives 404. |
 | cleanup | Always runs, also after failures or Ctrl-C, and removes whatever is left of the run. |
 
@@ -97,7 +98,7 @@ no prefix, e.g. `--count-wait 120` or `--download-counts=false`. A flag wins ove
 | `SMOKE_TEST_ENVIRONMENT` | `custom` | Label in the report, e.g. `staging` or `production` |
 | `SMOKE_TEST_TIMEOUT` | `20` | Seconds per HTTP request |
 | `SMOKE_TEST_RETRIES` | `2` | Extra attempts on network errors and 5xx answers. The login is never retried. |
-| `SMOKE_TEST_INDEX_TIMEOUT` | `30` | Seconds to wait for a change to show up in JSON-LD and SPARQL |
+| `SMOKE_TEST_INDEX_TIMEOUT` | `30` | Seconds to wait for a change to show up in JSON-LD, SPARQL and search |
 | `SMOKE_TEST_COUNT_WAIT` | `90` | Seconds to wait for a download to be counted. Must be longer than the server's `METRICS_FLUSH_INTERVAL`. |
 | `SMOKE_TEST_DOWNLOAD_COUNTS` | `true` | `false` skips the download-counting check, for instances without counting |
 | `SMOKE_TEST_DOWNLOAD_URL` | the fixture on GitHub | Download URL of the test distribution |
