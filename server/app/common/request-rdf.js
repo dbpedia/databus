@@ -1,4 +1,4 @@
-const rdfParser = require("rdf-parse").default;
+const { rdfParser } = require("rdf-parse");
 const axios = require('axios');
 var streamify = require('streamify-string');
 const Constants = require("./constants");
