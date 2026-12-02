@@ -1,0 +1,18 @@
+{
+  "name": "databus-smoke-test",
+  "private": true,
+  "description": "Post-deployment smoke test for a live Databus. Node runs the .ts files directly; the dependencies are only for type checking.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "smoke": "node run.ts",
+    "test": "node --test \"test/*.test.ts\"",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "typescript": "7.0.2"
+  }
+}

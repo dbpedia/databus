@@ -1,12 +1,20 @@
 name: Release Docker image
 
+# Builds and pushes the production image when a GitHub release is published, from the release's tag.
+# Merging into main builds nothing. To rebuild the image of an existing release, run it by hand
+# with that release's tag.
+
 on:
-  push:
-    branches: [main]
+  release:
+    types: [published]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of an existing release to rebuild (e.g. 2.2.0)
+        required: true
 
 permissions:
-  contents: write
+  contents: read
   packages: write
 
 concurrency:
@@ -16,71 +24,60 @@ concurrency:
 jobs:
   docker:
     runs-on: ubuntu-22.04
+    env:
+      TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
+      # Pre-releases get their version tag only and do not move :latest
+      PRERELEASE: ${{ github.event_name == 'release' && github.event.release.prerelease || false }}
     steps:
-      - name: Release branch only
-        if: github.ref != 'refs/heads/main'
-        run: |
-          echo "Releases run on main only (got ${{ github.ref }})."
-          exit 1
-
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          fetch-depth: 0
 
-      - name: Decide whether to build
+      - name: Check the tag against the version and main
         id: ver
         run: |
           set -euo pipefail
           VERSION=$(node -e "const v=require('./server/package.json').version; if(!/^[0-9A-Za-z_][0-9A-Za-z_.-]{0,127}$/.test(v)){console.error('invalid version: '+v); process.exit(1)} process.stdout.write(v)")
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          set +e
-          git ls-remote --exit-code --tags origin "refs/tags/${VERSION}" >/dev/null 2>&1
-          status=$?
-          set -e
-          if [ "$status" -ne 0 ] && [ "$status" -ne 2 ]; then
-            echo "git ls-remote failed ($status)"
+          if [ "${TAG#v}" != "$VERSION" ]; then
+            echo "Release tag $TAG does not match server/package.json version $VERSION."
             exit 1
           fi
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$status" -eq 2 ]; then
-            echo "build=true" >> "$GITHUB_OUTPUT"
-            echo "Building $VERSION"
-          else
-            echo "build=false" >> "$GITHUB_OUTPUT"
-            echo "Tag $VERSION already exists. Not building. Run this workflow manually to rebuild and move the tag."
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "Release tag $TAG is not on main. Release from main only."
+            exit 1
           fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          {
+            echo "tags<<EOF"
+            echo "docker.io/dbpedia/databus:$VERSION"
+            echo "ghcr.io/dbpedia/databus:$VERSION"
+            if [ "$PRERELEASE" != "true" ]; then
+              echo "docker.io/dbpedia/databus:latest"
+              echo "ghcr.io/dbpedia/databus:latest"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+          echo "Building $VERSION (pre-release: $PRERELEASE)"
 
       - name: Set up Docker Buildx
-        if: steps.ver.outputs.build == 'true'
         uses: docker/setup-buildx-action@v3
       - name: Login to GitHub Container Registry
-        if: steps.ver.outputs.build == 'true'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Login to Docker Hub
-        if: steps.ver.outputs.build == 'true'
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DBP_DOCKERHUB_CREDENTIAL_USERNAME }}
           password: ${{ secrets.DBP_DOCKERHUB_CREDENTIAL_TOKEN_PUSHIMAGES }}
       - name: Build and push
-        if: steps.ver.outputs.build == 'true'
         uses: docker/build-push-action@v5
         with:
           push: true
           platforms: linux/amd64,linux/arm64
           cache-from: type=gha
           cache-to: type=gha,mode=max
-          tags: |
-            docker.io/dbpedia/databus:${{ steps.ver.outputs.version }}
-            docker.io/dbpedia/databus:latest
-            ghcr.io/dbpedia/databus:${{ steps.ver.outputs.version }}
-            ghcr.io/dbpedia/databus:latest
-      - name: Tag the commit
-        if: steps.ver.outputs.build == 'true'
-        env:
-          VERSION: ${{ steps.ver.outputs.version }}
-        run: |
-          set -euo pipefail
-          git tag -f "$VERSION"
-          git push origin "refs/tags/${VERSION}" --force
+          tags: ${{ steps.ver.outputs.tags }}

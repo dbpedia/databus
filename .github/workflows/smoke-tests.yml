@@ -1,0 +1,85 @@
+name: Smoke tests
+
+# Post-deployment smoke test of the live Databus instances (deployment/smoke-test/README.md).
+# Run it by hand after every deployment; it also runs daily against staging.
+# The daily run skips production until it runs 2.2.0, which has the fixes some checks test
+# (search drops deleted resources, login redirects); then switch it to 'both'.
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Databus to test
+        type: choice
+        options: [staging, production, both]
+        default: staging
+  schedule:
+    - cron: '17 5 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  targets:
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.pick.outputs.list }}
+    steps:
+      - id: pick
+        env:
+          CHOICE: ${{ github.event_name == 'schedule' && 'staging' || inputs.environment }}
+        run: |
+          case "$CHOICE" in
+            staging)    echo 'list=["staging"]' >> "$GITHUB_OUTPUT" ;;
+            production) echo 'list=["production"]' >> "$GITHUB_OUTPUT" ;;
+            *)          echo 'list=["staging","production"]' >> "$GITHUB_OUTPUT" ;;
+          esac
+
+  smoke:
+    needs: targets
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.targets.outputs.list) }}
+    # Holds the secrets SMOKE_TEST_USERNAME and SMOKE_TEST_PASSWORD (the Keycloak test user)
+    # and the variable SMOKE_TEST_BASE_URL.
+    environment: smoke-${{ matrix.target }}
+    concurrency:
+      group: smoke-${{ matrix.target }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: deployment/smoke-test/package-lock.json
+
+      # The dev dependencies are only for the type check; the runner itself needs no install.
+      - name: Type check and unit tests of the runner
+        working-directory: deployment/smoke-test
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm test
+
+      - name: Run smoke test
+        env:
+          SMOKE_TEST_BASE_URL: ${{ vars.SMOKE_TEST_BASE_URL }}
+          SMOKE_TEST_USERNAME: ${{ secrets.SMOKE_TEST_USERNAME }}
+          SMOKE_TEST_PASSWORD: ${{ secrets.SMOKE_TEST_PASSWORD }}
+          SMOKE_TEST_ENVIRONMENT: ${{ matrix.target }}
+          SMOKE_TEST_REPORT_DIR: smoke-report
+        run: node deployment/smoke-test/run.ts
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-report-${{ matrix.target }}-${{ github.run_id }}
+          path: smoke-report/
+          if-no-files-found: warn
+          retention-days: 90
