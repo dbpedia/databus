@@ -56,7 +56,6 @@
   "devDependencies": {
     "@rdfjs/dataset": "^1.1.1",
     "n3": "^1.26.0",
-    "request-promise": "^4.2.6",
     "uvu": "^0.5.6"
   }
 }

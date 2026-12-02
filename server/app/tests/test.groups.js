@@ -1,6 +1,6 @@
 const { suite } = require('uvu');
 const assert = require('uvu/assert');
-const rp = require('request-promise');
+const rp = require('./utils/rp');
 const N3 = require('n3');
 const { Parser } = N3;
 

@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { setTimeout: sleep } = require('timers/promises');
-const rp = require('request-promise');
+const rp = require('./rp');
 const assert = require('uvu/assert');
 const DatabusUserDatabase = require('../../../userdb');
 const DatabusUserTestUtils = require('./userdb-utils');

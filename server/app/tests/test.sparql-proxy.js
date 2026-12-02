@@ -1,6 +1,6 @@
 const { suite } = require('uvu');
 const assert = require('uvu/assert');
-const rp = require('request-promise');
+const rp = require('./utils/rp');
 
 const test = suite('sparql-proxy');
 

@@ -1,6 +1,6 @@
 const { suite } = require('uvu');
 const assert = require('uvu/assert');
-const rp = require('request-promise');
+const rp = require('./utils/rp');
 
 const TestHarness = require('./utils/test-harness');
 const UriUtils = require('../common/utils/uri-utils');

@@ -1,6 +1,6 @@
 const { suite } = require('uvu');
 const assert = require('uvu/assert');
-const rp = require('request-promise');
+const rp = require('./utils/rp');
 const jsonld = require('jsonld');
 
 const TestHarness = require('./utils/test-harness');
