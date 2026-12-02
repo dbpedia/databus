@@ -2,6 +2,7 @@ const { suite } = require('uvu');
 const assert = require('uvu/assert');
 const DatabusUtils = require('../../../public/js/utils/databus-utils');
 const UriUtils = require('../common/utils/uri-utils');
+const ServerUtils = require('../common/utils/server-utils');
 
 const test = suite('util-functions');
 
@@ -38,6 +39,21 @@ test('renderMarkdown formats strings and falls back per value', () => {
 test('createResourceUri creates correct URI', () => {
   const expected = `${process.env.DATABUS_RESOURCE_BASE_URL}/asdf/qwer`;
   assert.is(UriUtils.createResourceUri(['asdf', 'qwer']), expected);
+});
+
+test('decodeJwtPayload returns the payload claims without verifying', () => {
+  const b64url = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
+  const payload = { sub: 'user', resource_access: { databus: { roles: ['admin'] } }, name: 'Jürgen?>' };
+  const token = `${b64url({ alg: 'RS256', typ: 'JWT' })}.${b64url(payload)}.signature`;
+  assert.equal(ServerUtils.decodeJwtPayload(token), payload);
+});
+
+test('decodeJwtPayload returns null for malformed tokens', () => {
+  assert.is(ServerUtils.decodeJwtPayload(undefined), null);
+  assert.is(ServerUtils.decodeJwtPayload(''), null);
+  assert.is(ServerUtils.decodeJwtPayload('not-a-jwt'), null);
+  assert.is(ServerUtils.decodeJwtPayload('a.!!!.c'), null);
+  assert.is(ServerUtils.decodeJwtPayload(`a.${Buffer.from('"str"').toString('base64url')}.c`), null);
 });
 
 test.run();

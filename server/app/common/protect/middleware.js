@@ -4,7 +4,6 @@
 
 const COOKIES = require('express-openid-connect/lib/cookies');
 const COOKIE_NAME = 'skipSilentLogin';
-const jwt = require('jsonwebtoken');
 
 var oidc = require('express-openid-connect');
 var oidcConfig = require('./oidc.json');
@@ -318,7 +317,7 @@ class DatabusProtect {
         
         try {
             // Decode the access token WITHOUT verifying the signature
-            const decodedToken = jwt.decode(req.oidc.accessToken["access_token"]);
+            const decodedToken = ServerUtils.decodeJwtPayload(req.oidc.accessToken["access_token"]);
     
             if (decodedToken && decodedToken.resource_access) {
                 let access = decodedToken.resource_access;

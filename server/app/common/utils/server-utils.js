@@ -5,6 +5,24 @@ const { HttpProxyAgent } = require('http-proxy-agent');
 
 class ServerUtils {
 
+  /**
+   * Reads the payload claims of a JWT WITHOUT verifying its signature.
+   * Only use this on tokens that came from a trusted source (e.g. the OIDC session).
+   * @param {string} token
+   * @returns {object|null} the payload, or null if the token is malformed
+   */
+  static decodeJwtPayload(token) {
+    if (typeof token !== 'string') return null;
+    const parts = token.split('.');
+    if (parts.length !== 3 || !/^[A-Za-z0-9_-]+$/.test(parts[1])) return null;
+    try {
+      const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+      return payload !== null && typeof payload === 'object' ? payload : null;
+    } catch {
+      return null;
+    }
+  }
+
   static getProxyAgent(url) {
     const target = new URL(url);
     const host = target.hostname;
