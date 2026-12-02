@@ -46,10 +46,11 @@ function forceLogin(request, response) {
     response.oidc.login();
   } else {
 
-    console.log("Logging in with redirect: " + request.query.redirectUrl);
-    
+    const returnTo = ServerUtils.safeRedirectUrl(request.query.redirectUrl);
+    console.log("Logging in with redirect: " + returnTo);
+
     response.oidc.login({
-      returnTo: decodeURIComponent(request.query.redirectUrl),
+      returnTo: returnTo,
       authorizationParams: {
         prompt: "login"
       }

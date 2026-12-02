@@ -6,6 +6,42 @@ const { HttpProxyAgent } = require('http-proxy-agent');
 class ServerUtils {
 
   /**
+   * Validates a user-supplied redirect target (e.g. the redirectUrl query parameter).
+   * Accepts relative paths (starting with / but not //) and absolute URLs on the
+   * Databus's own origin (DATABUS_RESOURCE_BASE_URL). Everything else, including a
+   * missing value, falls back to /.
+   * @param {*} value the raw value, optionally percent-encoded once more
+   * @returns {string} a safe redirect target
+   */
+  static safeRedirectUrl(value) {
+    if (typeof value !== 'string' || value === '') return '/';
+
+    let url = value;
+    try {
+      url = decodeURIComponent(value);
+    } catch {
+      // Not encoded (e.g. a literal %): validate the value as it is
+    }
+
+    // Browsers ignore control characters and treat \ like /, so /\evil.example is //evil.example
+    if (/[\u0000-\u001f\u007f\\]/.test(url)) return '/';
+
+    if (url.startsWith('/')) {
+      return url.startsWith('//') ? '/' : url;
+    }
+
+    try {
+      const target = new URL(url);
+      const own = new URL(process.env.DATABUS_RESOURCE_BASE_URL);
+      if (target.origin === own.origin) return target.href;
+    } catch {
+      // Not an absolute URL
+    }
+
+    return '/';
+  }
+
+  /**
    * Reads the payload claims of a JWT WITHOUT verifying its signature.
    * Only use this on tokens that came from a trusted source (e.g. the OIDC session).
    * @param {string} token
