@@ -25,7 +25,14 @@ class IndexManager {
         this.iid = setInterval(this.tick.bind(this), this.tickRate);
     }
 
+    /**
+     * Rebuilds the whole search index. Runs before the workers start serving, so nobody
+     * sees the index while it is empty. Clearing first removes documents of resources that
+     * no longer exist; re-indexing alone only adds and updates documents.
+     */
     async buildIndex() {
+
+        await IndexingTask.clearIndex();
 
         for(var group of this.groups) {
             let indexingTask = new IndexingTask(null, group);

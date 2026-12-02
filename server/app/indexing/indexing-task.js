@@ -10,6 +10,18 @@ class IndexingTask {
     static ROUTE_DELETE = "/api/index/delete";
     static ENCODING_UTF8 = [ 'utf8' ];
 
+    static ROUTE_CLEAR = "/api/index/clear";
+
+    /** Removes every document from the search index. Logs and carries on if it fails. */
+    static async clearIndex() {
+        try {
+            const response = await axios.post(`${process.env.LOOKUP_BASE_URL}${IndexingTask.ROUTE_CLEAR}`);
+            console.log(`Search index cleared: ${response.status}`);
+        } catch (err) {
+            console.log(`Failed to clear the search index: ${err}`);
+        }
+    }
+
     constructor(resourceURI, indexGroup) {
         this.resourceURI = resourceURI;
         this.indexGroup = indexGroup;
