@@ -35,9 +35,12 @@ lookupFields:
     tokenize: true
     allowPartialMatch: true
     queryByDefault: true
+  # Account name, used as a filter (publisher=<name>). Stored and matched as one term, so a
+  # name with hyphens is not split: publisher=foo-bar finds only foo-bar, publisher=foo not foo-bar.
   - name: publisher
+    type: string
     weight: 0
-    tokenize: true
+    tokenize: false
     queryByDefault: false
     exact: true
     allowPartialMatch: true
