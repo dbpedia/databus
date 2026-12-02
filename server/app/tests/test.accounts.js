@@ -94,6 +94,20 @@ test('Cannot create API key for someone else', async () => {
   }, 403);
 });
 
+test('API key delete requires access to the account', async () => {
+  await TestHarness.assertStatus({
+    uri: `${process.env.DATABUS_RESOURCE_BASE_URL}/api/account/api-key/delete`,
+    headers: { 'x-api-key': test_account.APIKEY },
+    resolveWithFullResponse: true,
+    method: 'POST',
+    json: true,
+    body: { accountName: master_account.ACCOUNT_NAME, keyname: master_account.KEYNAME },
+  }, 403);
+
+  // The key of the other account is untouched.
+  assert.ok(await db.getApiKey(master_account.APIKEY));
+});
+
 test('API key create and delete tests', async () => {
   const createOptions = {
     uri: `${process.env.DATABUS_RESOURCE_BASE_URL}/api/account/api-key/create`,
