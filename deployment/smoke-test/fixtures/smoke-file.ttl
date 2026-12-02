@@ -1,0 +1,1 @@
+<https://databus.dbpedia.org/smoke-test#file> <http://www.w3.org/2000/01/rdf-schema#label> "Databus smoke-test file" .
