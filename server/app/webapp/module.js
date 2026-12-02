@@ -1,5 +1,4 @@
 var sparql = require('../common/queries/sparql');
-var request = require('request');
 var cors = require('cors');
 
 var { setTimeout } = require('timers/promises');

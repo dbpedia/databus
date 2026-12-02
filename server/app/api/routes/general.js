@@ -1,5 +1,5 @@
 var http = require('http');
-var request = require('request');
+const axios = require('axios');
 const jsonld = require('jsonld');
 var cors = require('cors');
 const JsonldUtils = require('../../../../public/js/utils/jsonld-utils');
@@ -18,6 +18,23 @@ const ALLOWED_QUERY_TYPES = [
 
 const MSG_NO_GRAPH_FOUND = `No processable graphs found in the input. Your input has to contain at least one graph of either type databus:Group, databus:Artifact or databus:Version.`
 
+/**
+ * Streams the answer of the SPARQL endpoint to the client with its status and content type.
+ * Errors of the endpoint itself (4xx/5xx) are passed through as they are.
+ */
+async function proxySparql(res, config) {
+  try {
+    const response = await axios({ ...config, responseType: 'stream', validateStatus: () => true });
+    res.status(response.status);
+    if (response.headers['content-type']) {
+      res.set('Content-Type', response.headers['content-type']);
+    }
+    response.data.pipe(res);
+  } catch (err) {
+    res.status(502).send(`SPARQL endpoint unavailable: ${err.message}`);
+  }
+}
+
 module.exports = function (router, protector, webdav) {
 
   router.get('/sparql', cors(), function (req, res, next) {
@@ -31,7 +48,7 @@ module.exports = function (router, protector, webdav) {
 
 
     var url = `${process.env.DATABUS_DATABASE_URL}${req.originalUrl.replace('/system', '')}`;
-    request(url).pipe(res);
+    proxySparql(res, { method: 'GET', url: url });
   });
 
   router.post('/sparql', cors(), async function (req, res) {
@@ -61,17 +78,15 @@ module.exports = function (router, protector, webdav) {
       accept = 'application/json';
     }
 
-    var options = {
+    proxySparql(res, {
       method: 'POST',
-      uri: sparqlEndpoint,
-      body: "query=" + encodeURIComponent(query),
+      url: sparqlEndpoint,
+      data: "query=" + encodeURIComponent(query),
       headers: {
         "Accept": accept,
         "Content-type": "application/x-www-form-urlencoded"
       },
-    };
-
-    request.post(options).pipe(res);
+    });
   });
 
   router.post('/api/register', protector.protect(true), registerData);

@@ -1,4 +1,4 @@
-const request = require('request');
+const axios = require('axios');
 const exec = require('./execute-query');
 const ServerUtils = require('./utils/server-utils');
 const HttpStrings = require('./http-strings');
@@ -57,28 +57,33 @@ module.exports = async function getLinkedData(req, res, next, resourceUri, templ
   headers[HttpStrings.HEADER_CONTENT_TYPE] = HttpStrings.CONTENT_TYPE_FORM_URL_ENCODED;
   headers[HttpStrings.HEADER_ACCEPT] = accept;
 
-  var options = {
-    method: HttpStrings.METHOD_POST,
-    uri: `${process.env.DATABUS_DATABASE_URL}/sparql?timeout=10000`,
-    body: `query=${encodeURIComponent(query)}`,
-    headers: headers,
-  };
+  var response;
 
-  request(options, function (error, response, body) {
-    if (error) {
-      res.status(500).send(error.message);
-      return;
-    }
+  try {
+    response = await axios({
+      method: HttpStrings.METHOD_POST,
+      url: `${process.env.DATABUS_DATABASE_URL}/sparql?timeout=10000`,
+      data: `query=${encodeURIComponent(query)}`,
+      headers: headers,
+      // The raw body, whatever the status: the endpoint's answer is passed on as it is
+      responseType: 'text',
+      transformResponse: (body) => body,
+      validateStatus: () => true,
+    });
+  } catch (error) {
+    res.status(500).send(error.message);
+    return;
+  }
 
-    if (!body.endsWith('\n')) {
-      body += '\n';
-    }
+  var body = String(response.data ?? '');
 
-    var contentType = response.headers[HttpStrings.HEADER_CONTENT_TYPE]
-      || response.headers['content-type'];
-    if (contentType) {
-      res.set(HttpStrings.HEADER_CONTENT_TYPE, contentType);
-    }
-    res.send(body);
-  });
+  if (!body.endsWith('\n')) {
+    body += '\n';
+  }
+
+  var contentType = response.headers['content-type'];
+  if (contentType) {
+    res.set(HttpStrings.HEADER_CONTENT_TYPE, contentType);
+  }
+  res.send(body);
 }

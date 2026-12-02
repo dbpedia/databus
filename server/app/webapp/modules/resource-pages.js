@@ -1,5 +1,4 @@
 var sparql = require('../../common/queries/sparql');
-var request = require('request');
 
 const DatabusCache = require('../../common/cache/databus-cache');
 const ServerUtils = require('../../common/utils/server-utils.js');
