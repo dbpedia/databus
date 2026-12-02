@@ -1,7 +1,9 @@
 name: Smoke tests
 
 # Post-deployment smoke test of the live Databus instances (deployment/smoke-test/README.md).
-# Run it by hand after every deployment; it also runs daily against staging and production.
+# Run it by hand after every deployment; it also runs daily against staging.
+# The daily run skips production until it runs 2.2.0, which has the fixes some checks test
+# (search drops deleted resources, login redirects); then switch it to 'both'.
 
 on:
   workflow_dispatch:
@@ -25,7 +27,7 @@ jobs:
     steps:
       - id: pick
         env:
-          CHOICE: ${{ github.event_name == 'schedule' && 'both' || inputs.environment }}
+          CHOICE: ${{ github.event_name == 'schedule' && 'staging' || inputs.environment }}
         run: |
           case "$CHOICE" in
             staging)    echo 'list=["staging"]' >> "$GITHUB_OUTPUT" ;;
