@@ -311,7 +311,7 @@ Online backups, automated production backup and restore, and cross-version recov
 
 ### Initial recovery test
 
-See the [detailed recovery test report from 11 November 2026](recovery-tests/2026-11-11-local-backup-and-restore.md).
+See the [detailed recovery test report](recovery-tests/2026-11-11-local-backup-and-restore.md).
 
 ### Independent reproduction
 
