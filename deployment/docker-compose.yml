@@ -23,7 +23,7 @@ services:
       - ${DATA_PATH}/data/sqlite/:/databus/server/sqlite
       - ${DATA_PATH}/data/keypair/:/databus/server/keypair                                                                 
   gstore:
-    image: "docker.io/dbpedia/gstore"
+    image: "ghcr.io/dbpedia/gstore:1.1.0"
     environment:
       STORAGE_USER: ${VIRTUOSO_USER}
       STORAGE_PASS:  ${VIRTUOSO_PASSWORD}
