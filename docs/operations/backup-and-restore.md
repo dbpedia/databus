@@ -311,18 +311,7 @@ Online backups, automated production backup and restore, and cross-version recov
 
 ### Initial recovery test
 
-| Item | Result |
-| --- | --- |
-| Test date | 11 November 2026 |
-| Environment | Localhost, root Docker Compose configuration |
-| Repository revision | [`bfb63951bc2f884c83f15117d93e3754489070fb`](https://github.com/dbpedia/databus/commit/bfb63951bc2f884c83f15117d93e3754489070fb) (`main` at the time of testing) |
-| Recovery scenario | Same-host cold backup and restore with the same application configuration |
-| Verified functionality | Service startup, existing artifact access, account login, search, SPARQL retrieval, and publishing new data |
-| Result | PASS |
-
-The restored test artifact was `http://localhost:3000/tester_one/backup-test/restore-check/2026.11.11`.
-
-The deployed images included mutable tags, so the recorded Git revision alone is not sufficient to reproduce the exact container environment.
+See the [detailed recovery test report from 11 November 2026](recovery-tests/2026-11-11-local-backup-and-restore.md).
 
 ### Independent reproduction
 
@@ -339,3 +328,4 @@ Both successful tests establish evidence for the original core procedure. The ad
 - [`docker-compose.yml`](../../docker-compose.yml) — service definitions and storage mappings.
 - [`search/servlet-config.yml`](../../search/servlet-config.yml) — Lookup configuration.
 - [`backup.sh`](../../backup.sh) — existing backup script, pending operational review.
+
