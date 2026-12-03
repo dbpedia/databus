@@ -1,4 +1,4 @@
-# Databus Backup and Restore
+# Databus Backup and Restore — Recovery Test (11 November 2026)
 
 This document describes a **manual cold backup and restore** of a Databus instance deployed with the repository's root `docker-compose.yml`. The procedure was successfully tested on localhost on **11 November 2026**.
 
@@ -168,9 +168,7 @@ The following were also successfully verified after restoration: account login, 
 - **Image reproducibility:** Some Compose images use mutable `:dev` tags. For dependable recovery, use tested image versions or digests and preserve the exact configuration.
 - **External dependencies:** The backup does not include data files hosted elsewhere or the external OIDC identity provider.
 - **Operational safeguards:** Production backups need encrypted off-host storage, retention rules, monitored failures, regular restore tests, and clearly defined recovery objectives.
-- **Automation:** The existing repository [`backup.sh`](../../backup.sh) uses `/devenv/data` and a placeholder destination. It should be reviewed and improved before operational use. A safe `restore.sh` and automated post-restore verification are also recommended.
-
-## Related files
+- **Automation:** The existing repository [`backup.sh`](../../../backup.sh) uses `/devenv/data` and a placeholder destination. It should be reviewed and improved before operational use. A safe `restore.sh` and automated post-restore verification are also recommended.
 
 ## Related files
 
