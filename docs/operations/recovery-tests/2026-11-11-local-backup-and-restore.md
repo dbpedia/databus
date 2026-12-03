@@ -172,6 +172,9 @@ The following were also successfully verified after restoration: account login, 
 
 ## Related files
 
-- [`docker-compose.yml`](../../docker-compose.yml) — service definitions and persistent-data mounts
-- [`.env`](../../.env) — instance configuration (do not commit real credentials)
-- [`backup.sh`](../../backup.sh) — existing backup script (not used for this verified procedure)
+## Related files
+
+- [Official backup and restore guide](../backup-and-restore.md)
+- [`docker-compose.yml`](../../../docker-compose.yml) — service definitions and persistent-data mounts
+- `.env` — instance configuration (do not commit real credentials)
+- [`backup.sh`](../../../backup.sh) — existing backup script (not used for this verified procedure)
