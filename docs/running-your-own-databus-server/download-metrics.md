@@ -1,6 +1,6 @@
 # Download Metrics
 
-The Databus counts downloads of its files. The counts are stored in the triple store and can be queried with SPARQL. They are also exposed as a [Prometheus](https://prometheus.io) metrics endpoint for monitoring.
+The Databus counts downloads of its files. The counts are stored in the triple store and can be queried with SPARQL. For monitoring, they can optionally be exposed to Prometheus as well, see [Prometheus](#prometheus).
 
 ## Counting rules
 
@@ -23,14 +23,13 @@ Every counted download is assigned a **source**:
 
 ## Configuration
 
-Downloads are always counted and stored in the database. The Prometheus endpoint is optional: it is only started if `METRICS_PORT` is set.
+Downloads are always counted and stored in the triple store, no configuration is needed.
 
 | Variable | Default | Description |
 |---|---|---|
-| `METRICS_PORT` | *(unset)* | Port of the Prometheus metrics server. The endpoint is `http://<host>:<port>/metrics`. If unset, no metrics server is started (counting still happens) |
-| `METRICS_FLUSH_INTERVAL` | `30` | Seconds between writes of the counts to the database |
+| `METRICS_FLUSH_INTERVAL` | `30` | Seconds between writes of the counts to the triple store |
 
-The counts are written to the database only if they changed since the last write. They are written without git history (GStore `commit=false`), so frequent writes do not fill the git repository. GStore versions without this option ignore it and create a commit on every write; increase the interval in that case. On a regular shutdown (`docker stop`) the counts are written right away.
+The counts are written to the triple store through GStore, and only if they changed since the last write. They are written without git history (GStore `commit=false`), so frequent writes do not fill the git repository. On a regular shutdown (`docker stop`) the counts are written right away.
 
 ## Querying the counts (SPARQL)
 
@@ -94,9 +93,30 @@ LIMIT 10
 
 Files that were never downloaded have no counts. Use `OPTIONAL` if they should show up with 0.
 
-## Prometheus endpoint
+## Limitations
 
-The metrics server exposes a counter with the all-time downloads of each file and source:
+* Requests that do not go through the Databus file URI can not be counted: direct access of the `downloadURL`, and collection or SPARQL query results that are downloaded from the `downloadURL`s.
+* `HEAD` requests (e.g. link checkers) and requests on unknown files (404) are not counted.
+* The source is best-effort: clients can send or strip the `Referer` header freely, and browsers may omit it depending on their privacy settings.
+* Counts are written to the triple store every `METRICS_FLUSH_INTERVAL` seconds, so SPARQL results lag behind by up to that interval. On a server crash, up to one interval of counts can be lost.
+
+## Prometheus
+
+The download counts can also be monitored with [Prometheus](https://prometheus.io). This is optional and separate from the counts in the triple store, which work without it.
+
+### Enabling the endpoint
+
+The Prometheus endpoint is only started if `METRICS_PORT` is set:
+
+| Variable | Default | Description |
+|---|---|---|
+| `METRICS_PORT` | *(unset)* | Port of the Prometheus endpoint, served at `http://<host>:<port>/metrics`. If unset, the endpoint is not started (counting still happens) |
+
+> **Security:** The Prometheus endpoint can be accessed without authentication. If unsure, do not expose the port to the public internet. Let Prometheus scrape it e.g. over the internal Docker network, or bind the port to `127.0.0.1` (as the provided `deployment/docker-compose.yml` does).
+
+### Metrics
+
+The endpoint exposes a counter with the all-time downloads of each file and source:
 
 ```
 databus_downloads{account="john",group="animals",artifact="cats",version="2024-01-01",file="https://databus.example.org/john/animals/cats/2024-01-01/cats.ttl",source="ui"} 42
@@ -104,8 +124,6 @@ databus_downloads{account="john",group="animals",artifact="cats",version="2024-0
 ```
 
 The endpoint also exposes the default Node.js process metrics (memory, CPU, event loop).
-
-> **Security:** The metrics endpoint can be accessed without authentication. If unsure, do not expose the port to the public internet. Let Prometheus scrape it e.g. over the internal Docker network, or bind the port to `127.0.0.1` (as the provided `deployment/docker-compose.yml` does).
 
 ### Example queries (PromQL)
 
@@ -115,7 +133,7 @@ Downloads per hour, all files:
 sum(increase(databus_downloads[1h]))
 ```
 
-Web UI vs. programmatic downloads of the last day:
+Downloads per source (`ui` vs. `api`) of the last day:
 
 ```
 sum by (source) (increase(databus_downloads[1d]))
@@ -127,17 +145,15 @@ Top 5 artifacts of the last day:
 topk(5, sum by (account, group, artifact) (increase(databus_downloads[1d])))
 ```
 
-All-time totals per group (restored from the database on startup):
+All-time totals per group (restored from the triple store on startup):
 
 ```
 sum by (account, group) (databus_downloads)
 ```
 
-A crash loses up to one flush interval of counts. Prometheus then sees the counter drop and treats it as a reset, so `increase()` over that time range overestimates.
+A crash loses up to one write interval (`METRICS_FLUSH_INTERVAL`) of counts. Prometheus then sees the counter drop and treats it as a reset, so `increase()` over that time range overestimates.
 
-## Deploying Prometheus and Grafana
-
-Prometheus is only needed for monitoring. The counts in the database work without it.
+### Deploying Prometheus and Grafana
 
 Add Prometheus (and, optionally, Grafana) to the `docker-compose.yml` next to the Databus service:
 
@@ -177,10 +193,3 @@ scrape_configs:
 The Prometheus data directory must be writable by the container user (`nobody`, uid 65534), e.g. `sudo chown -R 65534:65534 ${DATA_PATH}/data/prometheus`.
 
 In Grafana, add Prometheus as a data source with the URL `http://prometheus:9090`.
-
-## Limitations
-
-* Requests that do not go through the Databus file URI can not be counted: direct access of the `downloadURL`, and collection or SPARQL query results that are downloaded from the `downloadURL`s.
-* `HEAD` requests (e.g. link checkers) and requests on unknown files (404) are not counted. 
-* The source is best-effort: clients can send or strip the `Referer` header freely, and browsers may omit it depending on their privacy settings.
-* Counts are written to the database every `METRICS_FLUSH_INTERVAL` seconds, so SPARQL results lag behind by up to that interval. On a server crash, up to one interval of counts can be lost.
