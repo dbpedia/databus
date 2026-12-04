@@ -27,7 +27,7 @@ jobs:
     steps:
       - id: pick
         env:
-          CHOICE: ${{ github.event_name == 'schedule' && 'staging' || inputs.environment }}
+          CHOICE: ${{ github.event_name == 'schedule' && 'both' || inputs.environment }}
         run: |
           case "$CHOICE" in
             staging)    echo 'list=["staging"]' >> "$GITHUB_OUTPUT" ;;
