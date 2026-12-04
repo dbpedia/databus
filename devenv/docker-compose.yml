@@ -3,7 +3,7 @@ name: databus_devenv
 services:
   gstore:
     restart: unless-stopped
-    image: dbpedia/gstore:dev
+    image: "ghcr.io/dbpedia/gstore:1.1.0"
     container_name: databus_devenv_gstore
     environment: 
       STORAGE_USER: "dba"
@@ -18,7 +18,7 @@ services:
       - ./data/gstore/logs:/gstore/logs
   lookup:
     restart: unless-stopped
-    image: ghcr.io/dbpedia/lookup:dev
+    image: "ghcr.io/dbpedia/lookup:1.2.0"
     container_name: databus_devenv_lookup
     ports:
       - "3004:8082"

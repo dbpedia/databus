@@ -36,11 +36,11 @@ services:
   lookup:
     # DBpedia Lookup, started without configuration: the Databus sends it at startup.
     # No ports: its configuration and index API has no authentication.
-    image: "ghcr.io/dbpedia/lookup:dev"
+    image: "ghcr.io/dbpedia/lookup:1.2.0"
     volumes:
       - ./data/lookup/:/data
   gstore:
-    image: "ghcr.io/dbpedia/gstore:dev"
+    image: "ghcr.io/dbpedia/gstore:1.1.0"
     environment:
       STORAGE_USER: ${VIRTUOSO_USER}
       STORAGE_PASS:  ${VIRTUOSO_PASSWORD}
