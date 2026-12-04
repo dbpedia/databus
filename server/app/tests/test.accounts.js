@@ -27,6 +27,24 @@ test('GET non-existing account returns 404', async () => {
   }, 404);
 });
 
+test('CREATE account explains the namespace requirements for invalid names', async () => {
+  for (const name of ['ab', 'a123456789012345', '1account', 'account_', 'Account', ['account']]) {
+    const response = await rp({
+      headers: { 'x-api-key': master_account.APIKEY },
+      resolveWithFullResponse: true,
+      simple: false,
+      uri: `${process.env.DATABUS_RESOURCE_BASE_URL}/api/account/create`,
+      method: 'POST',
+      json: true,
+      body: { name },
+    });
+
+    assert.is(response.statusCode, 400);
+    assert.ok(response.body.includes('3 to 15 characters'));
+    assert.ok(response.body.includes(/^[a-z][0-9a-z_\-]+[0-9a-z]$/.source));
+  }
+});
+
 test('CREATE account returns 200', async () => {
   const options = {
     headers: { 'x-api-key': master_account.APIKEY },
