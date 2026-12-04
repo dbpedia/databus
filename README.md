@@ -104,6 +104,7 @@ The Databus should be available at `http://localhost:3000`.&#x20;
 
 ℹ️ Further notes:
 * See [here](https://dbpedia.gitbook.io/databus/running-own-server/configuration) on detailed configuration of Databus for the use in production.
+* Upgrading a deployment whose `lookup` container still mounts `servlet-config.yml`: see [Upgrading from Lookup 1.1](docs/running-your-own-databus-server/configuration.md#upgrading-from-lookup-11).
 * For regular deployment, we highly recommend that you also register a domain and choose a subdomain such as `databus.example.org`. 
 
 ### Publishing Your First Artifact

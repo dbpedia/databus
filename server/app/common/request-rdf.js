@@ -1,5 +1,5 @@
-const rdfParser = require("rdf-parse").default;
-var rp = require('request-promise');
+const { rdfParser } = require("rdf-parse");
+const axios = require('axios');
 var streamify = require('streamify-string');
 const Constants = require("./constants");
 
@@ -21,19 +21,16 @@ requestRDF.parseRdf = async function (contentType, data) {
 requestRDF.requestQuads = async function (uri) {
 
     // Do a POST request with the passed query
-    var options = {
+    // Fails on a non-2xx status, like request-promise did
+    var response = await axios({
         method: 'GET',
-        uri: uri,
+        url: uri,
         headers: {
             "Accept": Constants.HTTP_ACCEPT_RDF
         },
-        transform: function (body, response, resolveWithFullResponse) {
-            return { 'headers': response.headers, 'data': body };
-        }
-    };
-
-    // Await the response
-    var response = await rp(options);
+        responseType: 'text',
+        transformResponse: (body) => body,
+    });
     var contentType = response.headers['content-type'].split(' ')[0].split(';')[0];
 
     if (contentType.startsWith(Constants.HTTP_CONTENT_TYPE_TEXT)) {

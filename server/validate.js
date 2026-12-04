@@ -60,7 +60,7 @@ async function verifyAccountIntegrity(indexer) {
         let gstoreResource = new GstoreResource(accountUri, accountJsonLd);
         await gstoreResource.save();
 
-        indexer.updateResource(accountUri, 'Account');
+        indexer.updateResource(accountUri);
         console.log(`Created new default account for user ${account.accountName}`);
       }
     } catch(err) {

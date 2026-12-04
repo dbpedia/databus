@@ -1,0 +1,3 @@
+# LF line endings for all text files, on every OS and whatever core.autocrlf says.
+# The code runs in Linux containers: shell scripts with CRLF fail there.
+* text=auto eol=lf

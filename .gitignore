@@ -20,3 +20,5 @@ dav/
 server/manifest.ttl
 server/sqlite/
 server/index/
+openspec/
+smoke-report/

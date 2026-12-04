@@ -37,5 +37,6 @@
 * [Running Your Own Databus Server](docs/running-your-own-databus-server/running-own-server.md)
   * [Run with Docker](docs/running-your-own-databus-server/run-with-docker.md)
   * [Configuration](docs/running-your-own-databus-server/configuration.md)
+  * [Download Metrics](docs/running-your-own-databus-server/download-metrics.md)
   * [HTTPS & Proxy Setup](docs/running-your-own-databus-server/https-and-proxy-setup.md)
 * [Development Environment](devenv/README.md)

@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { setTimeout: sleep } = require('timers/promises');
-const rp = require('request-promise');
+const rp = require('./rp');
 const assert = require('uvu/assert');
 const DatabusUserDatabase = require('../../../userdb');
 const DatabusUserTestUtils = require('./userdb-utils');
@@ -45,6 +45,8 @@ class TestHarness {
     process.env.DATABUS_ABSTRACT = process.env.DATABUS_ABSTRACT || 'Test instance';
     process.env.DATABUS_PRIVATE_MODE = process.env.DATABUS_PRIVATE_MODE || 'false';
     process.env.MAX_WORKERS = process.env.MAX_WORKERS || '1';
+    process.env.METRICS_PORT = process.env.METRICS_PORT || '3091';
+    process.env.METRICS_FLUSH_INTERVAL = process.env.METRICS_FLUSH_INTERVAL || '1';
     process.env.DATABUS_OIDC_ISSUER_BASE_URL = process.env.DATABUS_OIDC_ISSUER_BASE_URL || 'https://example.invalid';
     process.env.DATABUS_OIDC_CLIENT_ID = process.env.DATABUS_OIDC_CLIENT_ID || 'test';
     process.env.DATABUS_OIDC_SECRET = process.env.DATABUS_OIDC_SECRET || 'test';
@@ -178,6 +180,47 @@ class TestHarness {
     }
 
     assert.unreachable(`Search did not index ${expectedUri} within ${timeoutMs}ms`);
+  }
+
+  /** The index requests the search service (embedded store) has received so far */
+  static async indexRequests() {
+    return rp({ method: 'GET', uri: `${process.env.LOOKUP_BASE_URL}/api/index/requests`, json: true });
+  }
+
+  /**
+   * Waits until the Databus's index queue is idle (no new index request for quietMs, longer
+   * than the indexer's 1 s tick) and returns the number of index requests so far.
+   * Use it before an action so earlier queued tasks (e.g. from a publish) don't count for it.
+   */
+  static async settledIndexRequestCount(quietMs = 2500, timeoutMs = 30000) {
+    const deadline = Date.now() + timeoutMs;
+    let count = (await this.indexRequests()).length;
+    let since = Date.now();
+    while (Date.now() < deadline) {
+      await sleep(250);
+      const now = (await this.indexRequests()).length;
+      if (now !== count) {
+        count = now;
+        since = Date.now();
+      } else if (Date.now() - since >= quietMs) {
+        return count;
+      }
+    }
+    assert.unreachable(`Index queue did not settle within ${timeoutMs}ms`);
+  }
+
+  /**
+   * Waits until the Databus sends the search service an index request for uri on route
+   * (e.g. '/api/index/run'), counting only requests after the first `since`.
+   */
+  static async waitForIndexRequest(route, uri, since, timeoutMs = 15000) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const requests = (await this.indexRequests()).slice(since);
+      if (requests.some(r => r.route === route && r.values === uri)) return;
+      await sleep(250);
+    }
+    assert.unreachable(`No ${route} request for <${uri}> within ${timeoutMs}ms`);
   }
 
   static registerOptions(body) {

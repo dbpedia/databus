@@ -18,13 +18,15 @@ services:
       - ./data/gstore/logs:/gstore/logs
   lookup:
     restart: unless-stopped
-    image: dbpedia/lookup:dev
+    image: ghcr.io/dbpedia/lookup:dev
     container_name: databus_devenv_lookup
     ports:
       - "3004:8082"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
-      - ./data/index/:/index
-      - ../search/servlet-config.yml:/resources/config.yml
+      # Configuration and index. No configuration is mounted: the Databus sends it at startup.
+      - ./data/lookup/:/data
   virtuoso:
     restart: unless-stopped
     image: "openlink/virtuoso-opensource-7:latest"

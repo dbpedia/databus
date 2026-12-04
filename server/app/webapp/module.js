@@ -1,5 +1,4 @@
 var sparql = require('../common/queries/sparql');
-var request = require('request');
 var cors = require('cors');
 
 var { setTimeout } = require('timers/promises');
@@ -52,8 +51,7 @@ module.exports = function (router, protector) {
 
   // Pages login and logout
   router.get(Constants.DATABUS_OIDC_LOGIN_ROUTE, protector.protect(), function (req, res, next) {
-    var redirectUrl = decodeURIComponent(req.query.redirectUrl);
-    res.redirect(redirectUrl);
+    res.redirect(ServerUtils.safeRedirectUrl(req.query.redirectUrl));
   });
 
   /*
@@ -66,14 +64,16 @@ module.exports = function (router, protector) {
 
   router.get(Constants.DATABUS_OIDC_LOGOUT_ROUTE, function (req, res, next) {
 
+    var redirectUrl = ServerUtils.safeRedirectUrl(req.query.redirectUrl);
+
     if (req.oidc.isAuthenticated()) {
       var requestUri = ServerUtils.getRequestUri(req);
 
       res.oidc.logout({
-        returnTo: `${requestUri}${Constants.DATABUS_OIDC_LOGOUT_ROUTE}?redirectUrl=${req.query.redirectUrl}`
+        returnTo: `${requestUri}${Constants.DATABUS_OIDC_LOGOUT_ROUTE}?redirectUrl=${encodeURIComponent(redirectUrl)}`
       });
     } else {
-      res.redirect(decodeURIComponent(req.query.redirectUrl));
+      res.redirect(redirectUrl);
     }
   });
 

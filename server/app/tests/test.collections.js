@@ -1,6 +1,6 @@
 const { suite } = require('uvu');
 const assert = require('uvu/assert');
-const rp = require('request-promise');
+const rp = require('./utils/rp');
 
 const TestHarness = require('./utils/test-harness');
 const UriUtils = require('../common/utils/uri-utils');
@@ -38,13 +38,21 @@ test('GET SPARQL: collection sparql can be read', async () => {
   await TestHarness.assertStatus(TestHarness.getOptions(collectionUri(), 'text/sparql'), 200);
 });
 
+/** Index requests sent before the delete, so only the delete's own requests count */
+let indexSince = 0;
+
 test('DELETE: collection can be deleted', async () => {
+  indexSince = await TestHarness.settledIndexRequestCount();
   const res = await rp(TestHarness.deleteOptions(collectionUri()));
   assert.is(res.statusCode, 204);
 });
 
 test('READ: collection is gone after deletion', async () => {
   await TestHarness.assertStatus(TestHarness.getOptions(collectionUri()), 404);
+});
+
+test('INDEX: deleting the collection drops it from the search index', async () => {
+  await TestHarness.waitForIndexRequest('/api/index/run', collectionUri(), indexSince);
 });
 
 test.after(async () => {

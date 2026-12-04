@@ -14,6 +14,7 @@ const UriUtils = require('../../common/utils/uri-utils');
 const DatabusConstants = require('../../../../public/js/utils/databus-constants');
 const GstoreResource = require('../lib/gstore-resource');
 const DatabusMessage = require('../../common/databus-message.js');
+const { requestSearchIndexUpdate } = require('../../common/utils/search-index.js');
 
 
 
@@ -473,11 +474,16 @@ module.exports = function (router, protector) {
 
   router.post('/api/account/api-key/delete', protector.protect(true), async function (req, res, next) {
 
-    // Create api key for user
+    // Delete api key of an account the user manages (same check as api-key/create)
     var auth = ServerUtils.getAuthInfoFromRequest(req);
 
     var keyname = decodeURIComponent(req.body.keyname);
     var accountName = decodeURIComponent(req.body.accountName);
+
+    if (!auth.info.accounts || !auth.info.accounts.some(a => a.accountName == accountName)) {
+      res.status(403).send(`Not allowed to delete API key for account '${accountName}'`);
+      return;
+    }
 
     var found = await protector.removeApiKey(accountName, keyname);
 
@@ -518,6 +524,11 @@ module.exports = function (router, protector) {
     }
 
     var result = await GstoreHelper.delete(req.params.account, Constants.DATABUS_FILE_WEBID);
+
+    if (result.isSuccess) {
+      requestSearchIndexUpdate(UriUtils.createResourceUri([req.params.account]));
+    }
+
     var message = result.isSuccess ?
       `The account "${process.env.DATABUS_RESOURCE_BASE_URL}${req.originalUrl}" has been deleted.` :
       `Internal database error. Failed to delete the account "${process.env.DATABUS_RESOURCE_BASE_URL}${req.originalUrl}".`;

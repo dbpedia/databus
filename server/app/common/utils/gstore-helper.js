@@ -1,5 +1,4 @@
 const axios = require('axios');
-const DatabusMessage = require('../databus-message');
 const Constants = require('../constants');
 const GstoreResource = require('../../api/lib/gstore-resource');
 
@@ -30,8 +29,11 @@ class GstoreHelper {
     }
   }
 
-  static async save(repo, path, content) {
-    const url = buildSaveUrl(repo, path);
+  /**
+   * @param {boolean} commit - false overwrites the document without a git commit (volatile data)
+   */
+  static async save(repo, path, content, commit = true) {
+    const url = buildSaveUrl(repo, path) + (commit ? '' : '&commit=false');
 
     try {
       await axios.post(url, content, {
@@ -55,17 +57,9 @@ class GstoreHelper {
       await axios.delete(url);
 
       console.log("Resource deleted");
-      
-      // TODO handle drop from index on delete!
-      /**
-      if (process.send != undefined) {
-        process.send({
-          id: DatabusMessage.REQUEST_SEARCH_INDEX_REBUILD,
-          resource: versionGraphUri
-        });
-      } */
 
-      
+      // The delete routes request the search index update (requestSearchIndexUpdate):
+      // only they know the resource URI
       return { isSuccess: true };
     } catch (err) {
 

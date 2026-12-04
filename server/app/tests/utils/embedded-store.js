@@ -7,7 +7,7 @@ const path = require('path');
 const querystring = require('querystring');
 const jsonld = require('jsonld');
 const { Store, namedNode } = require('oxigraph');
-const rdfParser = require('rdf-parse').default;
+const { rdfParser } = require('rdf-parse');
 const streamify = require('streamify-string');
 const { dataset } = require('@rdfjs/dataset');
 const SHACLValidator = require('rdf-validate-shacl');
@@ -24,6 +24,8 @@ jsonld.documentLoader = async (url) => {
 
 const store = new Store();
 const docs = new Map();
+/** Requests to the search API, oldest first: { route, method, values?, body? } */
+const indexRequests = [];
 let chain = Promise.resolve();
 
 function locked(fn) {
@@ -322,9 +324,36 @@ async function handle(req, res) {
     return;
   }
 
+  // Test-only: the index requests received so far, oldest first
+  if (pathname === '/api/index/requests' && req.method === 'GET') {
+    send(res, 200, indexRequests, 'application/json');
+    return;
+  }
+
+  // Lookup's configuration: recorded so tests can check what the Databus sent
+  if (pathname === '/api/config' && req.method === 'PUT') {
+    const body = (await readBody(req)).toString('utf8');
+    indexRequests.push({ route: pathname, method: req.method, body });
+    send(res, 200, { configuration: {}, warnings: [] }, 'application/json');
+    return;
+  }
+
+  // Lookup's index routes: nothing is indexed (search reads the store), but the requests
+  // are recorded so tests can check that the Databus asked for them
   if (pathname.startsWith('/api/index/')) {
-    await readBody(req);
-    send(res, 200, {}, 'application/json');
+    const body = await readBody(req);
+    let values = null;
+    if ((req.headers['content-type'] || '').startsWith('application/x-www-form-urlencoded')) {
+      values = querystring.parse(body.toString('utf8')).values ?? null;
+    } else {
+      try {
+        values = parseMultipart(body, req.headers['content-type']).values ?? null;
+      } catch {
+        // no multipart body
+      }
+    }
+    indexRequests.push({ route: pathname, method: req.method, values });
+    send(res, 200, { status: 'success' }, 'application/json');
     return;
   }
 

@@ -3,7 +3,7 @@ const exec = require('../../execute-query');
 const ServerUtils = require('../../utils/server-utils');
 const UriUtils = require('../../utils/uri-utils');
 const jsonld = require('jsonld');
-const rp = require('request-promise');
+const axios = require('axios');
 const DatabusUtils = require('../../../../../public/js/utils/databus-utils');
 
 let instance = {};
@@ -296,17 +296,19 @@ instance.getVersion = async function (account, group, artifact, version) {
   // Do a POST request with the passed query
   var options = {
     method: 'POST',
-    uri: `${process.env.DATABUS_DATABASE_URL}/sparql?timeout=10000`,
-    body: `query=${encodeURIComponent(query)}`,
+    url: `${process.env.DATABUS_DATABASE_URL}/sparql?timeout=10000`,
+    data: `query=${encodeURIComponent(query)}`,
     headers: {
       "Content-type": "application/x-www-form-urlencoded",
       "Accept": "application/ld+json"
     },
+    responseType: 'text',
+    transformResponse: (body) => body,
   };
 
   try {
 
-    var result = JSON.parse(await rp(options));
+    var result = JSON.parse((await axios(options)).data);
     return await jsonld.expand(result);
 
   } catch (err) {

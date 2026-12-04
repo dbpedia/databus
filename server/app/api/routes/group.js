@@ -2,6 +2,7 @@ const ServerUtils = require("../../common/utils/server-utils");
 const DatabusUris = require("../../../../public/js/utils/databus-uris");
 const Constants = require("../../common/constants");
 const GstoreHelper = require('../../common/utils/gstore-helper');
+const { requestSearchIndexUpdate } = require('../../common/utils/search-index.js');
 const JsonldUtils = require("../../../../public/js/utils/jsonld-utils");
 const DatabusLogger = require("../../common/databus-logger");
 const UriUtils = require("../../common/utils/uri-utils");
@@ -83,6 +84,8 @@ module.exports = function (router, protector) {
       }
 
     }
+
+    requestSearchIndexUpdate(groupUri);
 
     res.status(204).send(`The group <${groupUri}> has been deleted.`);
   });

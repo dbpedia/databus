@@ -1,123 +1,49 @@
-var rdfstore = require('rdfstore');
-var self = {};
-var jsonld = require('jsonld');
+const { Store } = require('oxigraph');
+const jsonld = require('jsonld');
 
-// Possibly exec stuff on CLI
-const { exec } = require('child_process');
+const self = {};
 
-
-function escapeQuotes(value) {
-  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\r/g, '\\r');
-}
 /**
- * 
- * @param {*} jsonld
- * @param {*} query 
+ * Runs a SPARQL CONSTRUCT query over JSON-LD data in a temporary in-memory store.
+ * Named graphs in the data are queried as part of the default graph.
+ * @param {*} data expanded or compacted JSON-LD
+ * @param {string} query SPARQL CONSTRUCT query
+ * @returns {Promise<string>} the constructed triples as N-Triples, or '' if anything fails
  */
 self.executeConstruct = async function (data, query) {
 
   try {
-
-    var store = await self.createStore();
-
-    var nquads = await jsonld.toRDF(data, {
+    const nquads = await jsonld.toRDF(data, {
       format: 'application/n-quads', eventHandler: function (event) {
         console.log(event);
       }
     });
 
-    await self.loadJsonld(store, nquads);
-    var quads = await self.queryStore(store, query);
-    var triples = self.convertToN3(quads);
+    const store = new Store();
+    if (nquads.length > 0) {
+      store.load(nquads, { format: 'application/n-quads' });
+    }
 
-    return triples;
+    const quads = store.query(query, { use_default_graph_as_union: true });
+    return self.convertToN3(quads);
   } catch (err) {
     console.log(err);
     return '';
   }
 }
 
-self.convertToN3 = function (graph) {
-  var triples = ``;
+/**
+ * Serializes CONSTRUCT results as N-Triples. oxigraph terms render themselves in
+ * N-Triples syntax, including escaping, datatypes, language tags and blank nodes.
+ */
+self.convertToN3 = function (quads) {
+  let triples = ``;
 
-  for (var triple of graph.triples) {
-
-    var subjectValue = `<${triple.subject.nominalValue}>`;
-    var predicateValue = `<${triple.predicate.nominalValue}>`;
-    var objectValue = `<${triple.object.nominalValue}>`;
-    var dataType = ``;
-
-    if (triple.object.datatype) {
-      dataType = `^^<${triple.object.datatype}>`
-    }
-
-    if (triple.object.interfaceName == 'Literal') {
-
-      objectValue = `"${escapeQuotes(triple.object.nominalValue)}"${dataType}`
-
-      if (triple.object.language != undefined) {
-        objectValue += `@${triple.object.language}`;
-      }
-
-    }
-
-    triples += `${subjectValue} ${predicateValue} ${objectValue} .\n`;
+  for (const quad of quads) {
+    triples += `${quad.subject.toString()} ${quad.predicate.toString()} ${quad.object.toString()} .\n`;
   }
 
   return triples;
-}
-
-self.queryStore = function (store, query) {
-  return new Promise(function (resolve, reject) {
-    try {
-      store.execute(query, function (err, graph) {
-        if (err != undefined) {
-          reject(err);
-        } else {
-          resolve(graph);
-        }
-      });
-    } catch (err) {
-      console.log(err);
-      reject(err);
-    }
-  });
-}
-
-self.loadJsonld = function (store, jsonld) {
-  return new Promise(function (resolve, reject) {
-    try {
-
-      store.load("text/turtle", jsonld, function (err, results) {
-        if (err != undefined) {
-          reject(err);
-        } else {
-          resolve(results);
-        }
-      });
-    } catch (err) {
-      console.log(err);
-      reject(err);
-    }
-  });
-
-}
-
-self.createStore = function () {
-  return new Promise(function (resolve, reject) {
-    try {
-      rdfstore.create(function (err, store) {
-        if (err != undefined) {
-          reject(err);
-        } else {
-          resolve(store);
-        }
-      });
-    } catch (err) {
-      console.log(err);
-      reject(err);
-    }
-  });
 }
 
 module.exports = self

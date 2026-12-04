@@ -18,8 +18,6 @@ var validate = require('./validate');
 
 var searchIndexer = null;
 const IndexManager = require('./app/indexing/index-manager.js');
-const IndexGroup = require('./app/indexing/index-group.js');
-const DatabusResource = require('./app/common/databus-resource.js');
 const MetricsManager = require('./app/api/statistics/metrics-manager.js');
 
 if (cluster.isMaster) {
@@ -57,8 +55,7 @@ function createFork(onListening) {
 
     if (message.id == DatabusMessage.REQUEST_SEARCH_INDEX_REBUILD) {
       try {
-        let databusResource = new DatabusResource(message.resource);
-        searchIndexer.updateResource(message.resource, databusResource.getTypeName());
+        searchIndexer.updateResource(message.resource);
       } catch(e) {
         console.log("Error rebuilding the search index:");
         console.log(e);
@@ -106,17 +103,8 @@ async function masterProcess() {
 
   try {
 
-    console.log(`Starting search service...`)
-
-    
-    let indexGroups = [];
-    indexGroups.push(new IndexGroup("version", ["../search/indexer/version.yml" ]));
-    indexGroups.push(new IndexGroup("artifact", ["../search/indexer/artifact.yml" ]));
-    indexGroups.push(new IndexGroup("group", ["../search/indexer/group.yml" ]));
-    indexGroups.push(new IndexGroup("account", ["../search/indexer/account.yml" ]));
-    indexGroups.push(new IndexGroup("collection", ["../search/indexer/collection.yml" ]));
-
-    searchIndexer = new IndexManager(indexGroups, 1000);
+    console.log(`Setting up search...`)
+    searchIndexer = new IndexManager(1000);
     await searchIndexer.start();
     console.log(``);
     console.log(`================================================`);
@@ -162,8 +150,16 @@ async function masterProcess() {
       createFork();
     });
 
+    // Persist download counts before shutting down
+    for (const signal of ['SIGTERM', 'SIGINT']) {
+      process.on(signal, async () => {
+        await MetricsManager.flush();
+        process.exit(0);
+      });
+    }
+
     if(process.env.METRICS_PORT != null) {
-      var port = normalizePort(process.env.METRICS_PORT || '3001');
+      var port = normalizePort(process.env.METRICS_PORT);
       console.log(`Starting Prometheus metrics server (port ${port})...`);
       MetricsManager.startServer(port);
     }

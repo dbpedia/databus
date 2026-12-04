@@ -1,6 +1,6 @@
 const { suite } = require('uvu');
 const assert = require('uvu/assert');
-const rp = require('request-promise');
+const rp = require('./utils/rp');
 
 const TestHarness = require('./utils/test-harness');
 const DatabusUserTestUtils = require('./utils/userdb-utils');
@@ -92,6 +92,20 @@ test('Cannot create API key for someone else', async () => {
     json: true,
     body: { accountName: 'janfo', keyname: 'testkey' },
   }, 403);
+});
+
+test('API key delete requires access to the account', async () => {
+  await TestHarness.assertStatus({
+    uri: `${process.env.DATABUS_RESOURCE_BASE_URL}/api/account/api-key/delete`,
+    headers: { 'x-api-key': test_account.APIKEY },
+    resolveWithFullResponse: true,
+    method: 'POST',
+    json: true,
+    body: { accountName: master_account.ACCOUNT_NAME, keyname: master_account.KEYNAME },
+  }, 403);
+
+  // The key of the other account is untouched.
+  assert.ok(await db.getApiKey(master_account.APIKEY));
 });
 
 test('API key create and delete tests', async () => {

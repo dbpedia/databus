@@ -8,11 +8,27 @@ const publishResource = require('../lib/publish-resource.js');
 var sparql = require('../../common/queries/sparql.js');
 const axios = require('axios');
 var GstoreHelper = require('../../common/utils/gstore-helper.js');
+const { requestSearchIndexUpdate } = require('../../common/utils/search-index.js');
 const UriUtils = require('../../common/utils/uri-utils.js');
 const getLinkedData = require('../../common/get-linked-data.js');
 var cors = require('cors');
 const DatabusMessage = require('../../common/databus-message.js');
 
+
+/**
+ * 'ui' if the download was started from a Databus page (same-origin Referer), 'api' otherwise
+ */
+function getDownloadSource(req) {
+  try {
+    const referer = req.get('referer');
+    if (referer && new URL(referer).origin == new URL(process.env.DATABUS_RESOURCE_BASE_URL).origin) {
+      return 'ui';
+    }
+  } catch (err) {
+    // malformed Referer
+  }
+  return 'api';
+}
 
 module.exports = function (router, protector) {
 
@@ -104,16 +120,13 @@ module.exports = function (router, protector) {
         return;
       }
 
-      // Send message to master to register metrics
-      if (process.send != undefined) {
-        const fullUrl = req.protocol + '://' + req.get('host') + req.originalUrl;
+      // Send message to master to register metrics (HEAD requests are no downloads)
+      if (process.send != undefined && req.method == 'GET') {
+        const { account, group, artifact, version, file } = req.params;
 
         process.send({
           id: DatabusMessage.FILE_DOWNLOADED,
-          body: {
-            url : fullUrl,
-            target : result.downloadUrl
-          } 
+          body: { account, group, artifact, version, file, source: getDownloadSource(req) }
         });
       }
 
@@ -148,6 +161,10 @@ module.exports = function (router, protector) {
       res.status(result.error.status).send(`Failed to delete version <${versionUri}>: ${result.error.message}`);
       return;
     }
+
+    // Drop the version from the search index; its artifact's entry depends on its versions
+    requestSearchIndexUpdate(versionUri);
+    requestSearchIndexUpdate(UriUtils.createResourceUri([req.params.account, req.params.group, req.params.artifact]));
 
     res.status(204).send(`The version <${versionUri}> has been deleted.`);
   });

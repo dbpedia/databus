@@ -33,56 +33,61 @@
       </div>
       <div style="display: flex; align-items: center;">
         <div ng-if="!$ctrl.isLoading" style="margin-right: 1em;">{{ $ctrl.numFiles }} file(s) / {{
-          $ctrl.totalSize }}</div>
+          $ctrl.totalSize }} / {{ $ctrl.totalDownloads }} download(s)</div>
         <collection-editor-widget ng-if="$ctrl.config.authenticated" selection='$ctrl.node'></collection-editor-widget>
       </div>
     </div>
 
-    <!-- Table view tab ng-style="{ 'width' : column.width }" -->
+    <!-- Table view tab -->
     <div ng-if="$ctrl.activeTab == 0">
-      <table class="table is-fullwidth">
-        <tr style="cursor:pointer;">
-          <th ng-repeat='column in $ctrl.config.columns' ng-click="$ctrl.sortBy(column.field + '.value')">{{
-            column.label }}</th>
-          <th ng-click="$ctrl.sortBy('size.numericalValue')" style="text-align: right;">Download</th>
-        </tr>
-        <tr style="position:relative;"
-          ng-repeat-start="binding in $ctrl.queryResult.bindings | limitTo:$ctrl.tableLimit | orderBy:$ctrl.sortProperty:$ctrl.sortReverse">
+      <div class="table-container file-browser-table" tabindex="0" role="region" aria-label="File table">
+        <table class="table is-fullwidth">
+          <tr style="cursor:pointer;">
+            <th ng-repeat='column in $ctrl.config.columns' ng-click="$ctrl.sortBy(column.field + '.value')">{{
+              column.label }}</th>
+            <th ng-click="$ctrl.sortBy('downloads')" style="text-align: right;">Downloads</th>
+            <th ng-click="$ctrl.sortBy('size.numericalValue')" style="text-align: right;">Download</th>
+          </tr>
+          <tr style="position:relative;"
+            ng-repeat-start="binding in $ctrl.queryResult.bindings | limitTo:$ctrl.tableLimit | orderBy:$ctrl.sortProperty:$ctrl.sortReverse">
 
-          <td ng-repeat="column in $ctrl.config.columns" style="cursor:pointer;"
-            ng-click="binding.epxanded = !binding.epxanded; $ctrl.loadPreview(binding)">
-            <div ng-if="$first" style="margin-right:1em;  cursor:pointer;"
-              ng-class="{ right : !binding.epxanded, down : binding.epxanded }" class="arrow"></div>{{
-            $ctrl.getCellValues(binding, column); }}
-          </td>
-          <td style="text-align: right;">
-            {{ $ctrl.formatUploadSize(binding.size.numericalValue) }}
-            <a target="_blank" href="{{ $ctrl.createRelativeUri(binding.file.value) }}"><svg
-                style="margin-left:1em;margin-bottom:-.4em;" width="24" height="24" xmlns="http://www.w3.org/2000/svg"
-                fill-rule="evenodd" clip-rule="evenodd">
-                <path
-                  d="M6 16h-5v6h22v-6h-5v-1h6v8h-24v-8h6v1zm14 2c.552 0 1 .448 1 1s-.448 1-1 1-1-.448-1-1 .448-1 1-1zm-7.5-17v14.884l4.736-5.724.764.645-5.979 7.195-6.021-7.205.765-.644 4.735 5.732v-14.883h1z" />
-              </svg></a>
-          </td>
-        </tr>
-        <tr ng-repeat-end ng-if="binding.epxanded">
-          <td ng-attr-colspan="{{ $ctrl.config.columns.length + 1 }}" style="padding:0; max-width: 0px;">
-            <div>
-              <div ng-if="binding.preview.state == 'loading'">
-                <pre>Loading preview…</pre>
-              </div>
+            <td ng-repeat="column in $ctrl.config.columns"
+              ng-class="{ 'file-browser-value': column.field === 'artifact' || column.field === 'variant' }" style="cursor:pointer;"
+              ng-click="binding.epxanded = !binding.epxanded; $ctrl.loadPreview(binding)">
+              <div ng-if="$first" style="margin-right:1em;  cursor:pointer;"
+                ng-class="{ right : !binding.epxanded, down : binding.epxanded }" class="arrow"></div>{{
+              $ctrl.getCellValues(binding, column); }}
+            </td>
+            <td style="text-align: right;">{{ binding.downloads }}</td>
+            <td style="text-align: right;">
+              {{ $ctrl.formatUploadSize(binding.size.numericalValue) }}
+              <a target="_blank" href="{{ $ctrl.createRelativeUri(binding.file.value) }}"><svg
+                  style="margin-left:1em;margin-bottom:-.4em;" width="24" height="24" xmlns="http://www.w3.org/2000/svg"
+                  fill-rule="evenodd" clip-rule="evenodd">
+                  <path
+                    d="M6 16h-5v6h22v-6h-5v-1h6v8h-24v-8h6v1zm14 2c.552 0 1 .448 1 1s-.448 1-1 1-1-.448-1-1 .448-1 1-1zm-7.5-17v14.884l4.736-5.724.764.645-5.979 7.195-6.021-7.205.765-.644 4.735 5.732v-14.883h1z" />
+                </svg></a>
+            </td>
+          </tr>
+          <tr ng-repeat-end ng-if="binding.epxanded">
+            <td ng-attr-colspan="{{ $ctrl.config.columns.length + 2 }}" style="padding:0; max-width: 0px;">
+              <div>
+                <div ng-if="binding.preview.state == 'loading'">
+                  <pre>Loading preview…</pre>
+                </div>
 
-              <pre ng-if="binding.preview.state == 'success'">
+                <pre ng-if="binding.preview.state == 'success'">
 {{ binding.preview.value }}
   </pre>
 
-              <div ng-if="binding.preview.state == 'error'">
-                <pre>Preview could not be loaded</pre>
+                <div ng-if="binding.preview.state == 'error'">
+                  <pre>Preview could not be loaded</pre>
+                </div>
               </div>
-            </div>
-          </td>
-        </tr>
-      </table>
+            </td>
+          </tr>
+        </table>
+      </div>
       <div style="text-align:center; color:#999; cursor:pointer;" ng-click="$ctrl.tableLimit=null">
         <div style="border:1px solid #dbdbdb; padding: 0.2em"
           ng-if="$ctrl.tableLimit!=null && $ctrl.queryResult.bindings.length > $ctrl.tableLimit">Show All</div>
