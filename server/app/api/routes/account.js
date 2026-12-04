@@ -33,8 +33,10 @@ module.exports = function (router, protector) {
     let accountName = req.body.name;
     let accountLabel = req.body.label;
 
-    if (!accountName) {
-      return res.status(400).send('Missing account name or label.');
+    if (typeof accountName !== 'string' || !DatabusUtils.isValidAccountName(accountName)) {
+      return res.status(400).send(
+        'Account name must be 3 to 15 characters and match /^[a-z][0-9a-z_\\-]+[0-9a-z]$/.'
+      );
     }
 
     if (!accountLabel) {
