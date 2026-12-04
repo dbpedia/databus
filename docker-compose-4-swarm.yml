@@ -28,7 +28,7 @@ services:
       - ${CLIENT_ID}_network
   databus_lookup:
     # DBpedia Lookup, started without configuration: the Databus sends it at startup
-    image: "ghcr.io/dbpedia/lookup:dev"
+    image: "ghcr.io/dbpedia/lookup:1.2.0"
     volumes:
       - ./data/${CLIENT_ID}/lookup/:/data
     networks:

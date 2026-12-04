@@ -27,7 +27,7 @@ services:
   lookup:
     # DBpedia Lookup, started without configuration: the Databus sends it at startup.
     # No ports: its configuration and index API has no authentication.
-    image: "ghcr.io/dbpedia/lookup:dev"
+    image: "ghcr.io/dbpedia/lookup:1.2.0"
     volumes:
       - ${DATA_PATH}/data/lookup/:/data
   gstore:

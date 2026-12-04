@@ -50,7 +50,7 @@ The Lookup container runs the search ([DBpedia Lookup](https://github.com/dbpedi
 
 Earlier compose files mounted `search/servlet-config.yml` into the `lookup` container and published port 3004. To upgrade:
 
-1. In the `lookup` service, set the image to `ghcr.io/dbpedia/lookup:dev` (or a release from 1.2.0 on), replace the config and index volumes with `./data/lookup/:/data`, and remove the `ports`. Or take the current `docker-compose.yml` from the repository.
+1. In the `lookup` service, set the image to `ghcr.io/dbpedia/lookup:1.2.0`, replace the config and index volumes with `./data/lookup/:/data`, and remove the `ports`. Or take the current `docker-compose.yml` from the repository.
 2. Run `docker compose up -d`.
 3. Delete the old index directory, usually `data/index/`. It is no longer used.
 
