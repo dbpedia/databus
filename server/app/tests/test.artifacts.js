@@ -70,7 +70,7 @@ test('READ: artifact is gone after deletion', async () => {
 });
 
 test('INDEX: deleting the artifact drops it from the search index', async () => {
-  await TestHarness.waitForIndexRequest('/api/index/delete', artifactUri(), indexSince);
+  await TestHarness.waitForIndexRequest('/api/index/run', artifactUri(), indexSince);
 });
 
 test.after(async () => {

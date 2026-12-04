@@ -56,7 +56,7 @@ test('READ: group is gone after deletion', async () => {
 });
 
 test('INDEX: deleting the group drops it from the search index', async () => {
-  await TestHarness.waitForIndexRequest('/api/index/delete', groupUri(), indexSince);
+  await TestHarness.waitForIndexRequest('/api/index/run', groupUri(), indexSince);
 });
 
 test.after(async () => {

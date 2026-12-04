@@ -77,7 +77,7 @@ test('READ: version is gone after deletion', async () => {
 });
 
 test('INDEX: deleting the version drops it from the search index and re-indexes its artifact', async () => {
-  await TestHarness.waitForIndexRequest('/api/index/delete', versionUri(), indexSince);
+  await TestHarness.waitForIndexRequest('/api/index/run', versionUri(), indexSince);
   await TestHarness.waitForIndexRequest('/api/index/run', artifactUri(), indexSince);
 });
 

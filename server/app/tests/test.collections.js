@@ -52,7 +52,7 @@ test('READ: collection is gone after deletion', async () => {
 });
 
 test('INDEX: deleting the collection drops it from the search index', async () => {
-  await TestHarness.waitForIndexRequest('/api/index/delete', collectionUri(), indexSince);
+  await TestHarness.waitForIndexRequest('/api/index/run', collectionUri(), indexSince);
 });
 
 test.after(async () => {

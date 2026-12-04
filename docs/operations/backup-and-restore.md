@@ -34,7 +34,7 @@ Back up the **entire `data/` directory**, including all data required by the Dat
 | `data/virtuoso/` | Virtuoso database |
 | `data/gstore/repo/` | GStore Git-backed storage |
 | `data/gstore/logs/` | GStore logs |
-| `data/index/` | Lookup search index |
+| `data/lookup/` | Lookup search index |
 | `data/dav/` | Locally stored WebDAV files, if used |
 | `data/tls/` | TLS certificates and Caddy state, if used |
 
@@ -44,7 +44,7 @@ Review the effective Compose configuration to identify any additional bind mount
 
 Preserve the following together with the persistent data:
 
-- `.env`, `docker-compose.yml`, `search/servlet-config.yml`, and any deployment-specific Compose overrides or configuration files.
+- `.env`, `docker-compose.yml`, and any deployment-specific Compose overrides or configuration files.
 - The deployed Git revision, any local modifications needed to reproduce the deployment, and the effective Compose configuration.
 - The actual container image references, image IDs, registry digests where available, and platform information. A Git commit or mutable image tag alone does not identify the running software.
 - External secrets, certificates, and other deployment dependencies not already included in the backup.
@@ -86,7 +86,7 @@ Do not change the deployment configuration or update container images during the
 
 ```bash
 tar -czf "$BACKUP_DIR/databus-config.tar.gz" \
-  .env docker-compose.yml search/servlet-config.yml
+  .env docker-compose.yml
 
 git rev-parse HEAD > "$BACKUP_DIR/git-commit.txt"
 git status --short > "$BACKUP_DIR/git-status.txt"
@@ -244,8 +244,6 @@ After preserving the target configuration, check out the recorded Git revision i
 ```bash
 cp "$CONFIG_DIR/.env" .env
 cp "$CONFIG_DIR/docker-compose.yml" docker-compose.yml
-mkdir -p search
-cp "$CONFIG_DIR/search/servlet-config.yml" search/servlet-config.yml
 chmod 600 .env
 ```
 
@@ -326,6 +324,5 @@ Both successful tests establish evidence for the original core procedure. The ad
 ## Related files
 
 - [`docker-compose.yml`](../../docker-compose.yml) — service definitions and storage mappings.
-- [`search/servlet-config.yml`](../../search/servlet-config.yml) — Lookup configuration.
 - [`backup.sh`](../../backup.sh) — existing backup script, pending operational review.
 

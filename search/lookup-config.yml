@@ -1,0 +1,317 @@
+# Configuration of the search service (DBpedia Lookup 1.2.0 or later).
+#
+# The Databus sends this file with PUT /api/config to LOOKUP_BASE_URL at every start, then
+# rebuilds the index. It replaces whatever configuration the search service had before.
+# ${SPARQL_ENDPOINT} is replaced with ${DATABUS_DATABASE_URL}/sparql before sending.
+#
+# Each query returns pairs: the first variable is the document (the resource URI), the second
+# a value of the field. #VALUES# is where Lookup restricts a query to the resources of a run.
+
+dataSources:
+  databus:
+    mode: sparql
+    sparqlEndpoint: ${SPARQL_ENDPOINT}
+
+search:
+  exactMatchBoost: 6
+  prefixMatchBoost: 5
+  fuzzyMatchBoost: 2
+  fuzzyEditDistance: 2
+  fuzzyPrefixLength: 2
+  maxResults: 100
+  minScore: 0.1
+  format: JSON
+
+fields:
+
+  # Title of a group, artifact, version or collection; name of an account
+  label:
+    type: text
+    search:
+      weight: 10
+      queryByDefault: true
+      required: false
+      exact: false
+      tokenize: true
+      allowPartialMatch: true
+      highlight: true
+    queries:
+      - |
+        SELECT DISTINCT ?version ?label WHERE {
+          GRAPH ?g {
+            ?version a <https://dataid.dbpedia.org/databus#Version>.
+            ?version <http://purl.org/dc/terms/title> ?label.
+          }
+          #VALUES#
+        }
+      - |
+        SELECT DISTINCT ?artifact ?label WHERE {
+          GRAPH ?g {
+            ?artifact a <https://dataid.dbpedia.org/databus#Artifact>.
+            ?artifact <http://purl.org/dc/terms/title> ?label.
+          }
+          #VALUES#
+        }
+      - |
+        SELECT DISTINCT ?group ?label WHERE {
+          GRAPH ?g {
+            ?group a <https://dataid.dbpedia.org/databus#Group>.
+            ?group <http://purl.org/dc/terms/title> ?label.
+          }
+          #VALUES#
+        }
+      - |
+        SELECT DISTINCT ?account ?label WHERE {
+          GRAPH ?g {
+            ?person <http://xmlns.com/foaf/0.1/account> ?account .
+            ?person <http://xmlns.com/foaf/0.1/name> ?label.
+          }
+          #VALUES#
+        }
+      - |
+        SELECT DISTINCT ?collection ?label WHERE {
+          GRAPH ?g {
+            ?collection a <https://dataid.dbpedia.org/databus#Collection>.
+            ?collection <http://purl.org/dc/terms/title> ?label.
+          }
+          #VALUES#
+        }
+
+  # Abstract of a group, artifact, version or collection
+  abstract:
+    type: text
+    search:
+      weight: 1
+      queryByDefault: true
+      required: false
+      exact: false
+      tokenize: true
+      allowPartialMatch: true
+      highlight: true
+    queries:
+      - |
+        SELECT DISTINCT ?version ?abstract WHERE {
+          GRAPH ?g {
+            ?version a <https://dataid.dbpedia.org/databus#Version>.
+            ?version <http://purl.org/dc/terms/abstract> ?abstract.
+          }
+          #VALUES#
+        }
+      - |
+        SELECT DISTINCT ?artifact ?abstract WHERE {
+          GRAPH ?g {
+            ?artifact a <https://dataid.dbpedia.org/databus#Artifact>.
+            ?artifact <http://purl.org/dc/terms/abstract> ?abstract.
+          }
+          #VALUES#
+        }
+      - |
+        SELECT DISTINCT ?group ?abstract WHERE {
+          GRAPH ?g {
+            ?group a <https://dataid.dbpedia.org/databus#Group>.
+            ?group <http://purl.org/dc/terms/abstract> ?abstract.
+          }
+          #VALUES#
+        }
+      - |
+        SELECT DISTINCT ?collection ?abstract WHERE {
+          GRAPH ?g {
+            ?collection a <https://dataid.dbpedia.org/databus#Collection>.
+            ?collection <http://purl.org/dc/terms/abstract> ?abstract.
+          }
+          #VALUES#
+        }
+
+  # Kind of resource (Version, Artifact, Group, Account, Collection), used as a filter
+  typeName:
+    type: string
+    search:
+      weight: 0
+      queryByDefault: false
+      required: true
+      exact: true
+      tokenize: true
+      allowPartialMatch: true
+      highlight: false
+    queries:
+      - |
+        SELECT DISTINCT ?version ?typeName WHERE {
+          GRAPH ?g {
+            ?version a <https://dataid.dbpedia.org/databus#Version> .
+            BIND("Version" AS ?typeName)
+          }
+          #VALUES#
+        }
+      - |
+        SELECT DISTINCT ?artifact ?typeName WHERE {
+          GRAPH ?g {
+            ?artifact a <https://dataid.dbpedia.org/databus#Artifact> .
+            BIND("Artifact" AS ?typeName)
+          }
+          #VALUES#
+        }
+      - |
+        SELECT DISTINCT ?group ?typeName WHERE {
+          GRAPH ?g {
+            ?group a <https://dataid.dbpedia.org/databus#Group> .
+            BIND("Group" AS ?typeName)
+          }
+          #VALUES#
+        }
+      - |
+        SELECT DISTINCT ?account ?typeName WHERE {
+          GRAPH ?g {
+            ?account a <https://dataid.dbpedia.org/databus#Account> .
+            BIND("Account" AS ?typeName)
+          }
+          #VALUES#
+        }
+      - |
+        SELECT DISTINCT ?collection ?typeName WHERE {
+          GRAPH ?g {
+            ?collection a <https://dataid.dbpedia.org/databus#Collection> .
+            BIND("Collection" AS ?typeName)
+          }
+          #VALUES#
+        }
+
+  # Name segment of the resource URI; for a version also the artifact name
+  part:
+    type: text
+    search:
+      weight: 10
+      queryByDefault: true
+      required: false
+      exact: false
+      tokenize: true
+      allowPartialMatch: true
+      highlight: false
+    queries:
+      - |
+        SELECT ?version ?part WHERE {
+          GRAPH ?g {
+            ?version a <https://dataid.dbpedia.org/databus#Version>.
+            ?version <https://dataid.dbpedia.org/databus#name> ?part .
+          }
+          #VALUES#
+        }
+      - |
+        SELECT ?version ?part WHERE {
+          GRAPH ?g {
+            ?version a <https://dataid.dbpedia.org/databus#Version>.
+            ?version <https://dataid.dbpedia.org/databus#artifact> ?artifact .
+            ?artifact <https://dataid.dbpedia.org/databus#name> ?part .
+          }
+          #VALUES#
+        }
+      - |
+        SELECT ?artifact ?part WHERE {
+          GRAPH ?g {
+            ?artifact a <https://dataid.dbpedia.org/databus#Artifact>.
+            ?artifact <https://dataid.dbpedia.org/databus#name> ?part .
+          }
+          #VALUES#
+        }
+      - |
+        SELECT ?group ?part WHERE {
+          GRAPH ?g {
+            ?group a <https://dataid.dbpedia.org/databus#Group>.
+            ?group <https://dataid.dbpedia.org/databus#name> ?part .
+          }
+          #VALUES#
+        }
+      - |
+        SELECT ?account ?part WHERE {
+          GRAPH ?g {
+            ?account a <https://dataid.dbpedia.org/databus#Account>.
+            ?account <https://dataid.dbpedia.org/databus#name> ?part .
+          }
+          #VALUES#
+        }
+      - |
+        SELECT ?collection ?part WHERE {
+          GRAPH ?g {
+            ?collection a <https://dataid.dbpedia.org/databus#Collection>.
+            ?collection <https://dataid.dbpedia.org/databus#name> ?part .
+          }
+          #VALUES#
+        }
+
+  # Account name, used as a filter (publisher=<name>). Stored and matched as one term, so a
+  # name with hyphens is not split: publisher=foo-bar finds only foo-bar, publisher=foo not foo-bar.
+  publisher:
+    type: string
+    search:
+      weight: 0
+      queryByDefault: false
+      required: true
+      exact: true
+      tokenize: false
+      allowPartialMatch: true
+      highlight: false
+    queries:
+      - |
+        SELECT ?version ?publisher WHERE {
+          GRAPH ?g1 {
+            ?version a <https://dataid.dbpedia.org/databus#Version> .
+            ?version <https://dataid.dbpedia.org/databus#account> ?account .
+          }
+          GRAPH ?g2 {
+            ?account <http://xmlns.com/foaf/0.1/accountName> ?publisher .
+          }
+          #VALUES#
+        }
+      - |
+        SELECT ?artifact ?publisher WHERE {
+          GRAPH ?g1 {
+            ?artifact a <https://dataid.dbpedia.org/databus#Artifact> .
+            ?artifact <https://dataid.dbpedia.org/databus#account> ?account .
+          }
+          GRAPH ?g2 {
+            ?account <http://xmlns.com/foaf/0.1/accountName> ?publisher .
+          }
+          #VALUES#
+        }
+      - |
+        SELECT ?group ?publisher WHERE {
+          GRAPH ?g1 {
+            ?group a <https://dataid.dbpedia.org/databus#Group> .
+            ?group <https://dataid.dbpedia.org/databus#account> ?account .
+          }
+          GRAPH ?g2 {
+            ?account <http://xmlns.com/foaf/0.1/accountName> ?publisher .
+          }
+          #VALUES#
+        }
+      - |
+        SELECT ?collection ?publisher WHERE {
+          GRAPH ?g1 {
+            ?collection a <https://dataid.dbpedia.org/databus#Collection> .
+            ?collection <https://dataid.dbpedia.org/databus#account> ?account .
+          }
+          GRAPH ?g2 {
+            ?account <http://xmlns.com/foaf/0.1/accountName> ?publisher .
+          }
+          #VALUES#
+        }
+
+  # Group name of an artifact, used as a filter (group=<name>)
+  group:
+    type: uri
+    search:
+      weight: 0
+      queryByDefault: false
+      required: true
+      exact: true
+      tokenize: true
+      allowPartialMatch: true
+      highlight: false
+    queries:
+      - |
+        SELECT ?artifact (REPLACE(STR(?groupUri), "(.*)(/)", "") AS ?group) WHERE {
+          GRAPH ?g {
+            ?artifact a <https://dataid.dbpedia.org/databus#Artifact>.
+            ?artifact <https://dataid.dbpedia.org/databus#group> ?groupUri .
+          }
+          #VALUES#
+        }

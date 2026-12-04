@@ -211,7 +211,7 @@ class TestHarness {
 
   /**
    * Waits until the Databus sends the search service an index request for uri on route
-   * ('/api/index/delete' or '/api/index/run'), counting only requests after the first `since`.
+   * (e.g. '/api/index/run'), counting only requests after the first `since`.
    */
   static async waitForIndexRequest(route, uri, since, timeoutMs = 15000) {
     const deadline = Date.now() + timeoutMs;

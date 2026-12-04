@@ -14,11 +14,11 @@ If you would like to use the internal reverse proxy with automatic HTTPS (certif
 
 ## Advanced Configuration
 
-The configuration can be adjusted by modifying the `docker-compose.yml` file directly. The compose file starts 3 docker containers.
+The configuration can be adjusted by modifying the `docker-compose.yml` file directly. The compose file starts 4 docker containers.
 
 ### Databus Container
 
-The Databus container holds the Databus server application (port 3000) and search API (port 8080). The internal ports can be mapped to an outside port using the docker-compose port settings. Mapping the port of the search API is optional.
+The Databus container holds the Databus server application (port 3000). The internal port can be mapped to an outside port using the docker-compose port settings. Search requests at `/api/search` are passed on to the [Lookup container](#lookup-container).
 
 The Databus container accepts the following environment variables:
 
@@ -33,8 +33,26 @@ The Databus container accepts the following environment variables:
 	* **DATABUS\_OIDC\_RESPONSE\_TYPE=code**: The response type of the OIDC provider. Default is *code*. Change this only if you know what you are doing.
 * **METRICS\_PORT**: If set, starts the Prometheus endpoint on this port at `/metrics`. Downloads are counted either way. See [Download Metrics](download-metrics.md).
 * **METRICS\_FLUSH\_INTERVAL**: Seconds between writes of the download counts to the triple store. Default is *30*.
+* **LOOKUP\_BASE\_URL**: Required. The URL of the search service, `http://lookup:8082` in the provided compose files. It must be [DBpedia Lookup](https://github.com/dbpedia/dbpedia-lookup) 1.2.0 or later. Without it, or if the search service does not accept the configuration, the Databus does not start and logs why.
+* **LOOKUP\_SPARQL\_ENDPOINT**: The SPARQL endpoint the search service reads the index data from. Default is `${DATABUS_DATABASE_URL}/sparql`. Set it when the search service cannot reach the database under that URL, for example when the Databus runs on the host and Lookup in a container (`http://gstore:8080/sparql`).
 
 The volumes of the Databus container are best left unchanged. The internal path of the volumes should not be altered. The ourside paths may be changed to any desired path. The keypair folder will store the private and public key of your Databus deployment. The users folder will hold a mini-database associating your OIDC users with Databus users.
+
+### Lookup Container
+
+The Lookup container runs the search ([DBpedia Lookup](https://github.com/dbpedia/dbpedia-lookup)). It needs no setup.
+
+* Keep its port unpublished: Lookup's own API has no authentication. Search is available through the Databus at `/api/search`.
+* `data/lookup/` needs no backup.
+* Use one Lookup container per Databus.
+
+#### Upgrading from Lookup 1.1
+
+Earlier compose files mounted `search/servlet-config.yml` into the `lookup` container and published port 3004. To upgrade:
+
+1. In the `lookup` service, set the image to `ghcr.io/dbpedia/lookup:dev` (or a release from 1.2.0 on), replace the config and index volumes with `./data/lookup/:/data`, and remove the `ports`. Or take the current `docker-compose.yml` from the repository.
+2. Run `docker compose up -d`.
+3. Delete the old index directory, usually `data/index/`. It is no longer used.
 
 ### GStore Container
 

@@ -1,42 +1,52 @@
-
 const IndexingTask = require('./indexing-task');
+const LookupClient = require('./lookup-client');
+const { waitForLookup } = require('../common/utils/wait-for-service.js');
 
 /**
- * Takes care of reindexing resources with index groups.
- * An index group is a range of index configuration files that need to be run for a resource
+ * Keeps the search index in step with the database. At startup it configures the search
+ * service and rebuilds the index; afterwards it reindexes changed resources one at a time.
  */
 class IndexManager {
 
-    constructor(groups, tickRate) {
-
+    constructor(tickRate) {
         this.tasks = [];
-        this.groupMap = {};
         this.tickRate = tickRate;
         this.isRunningTask = false;
-        this.groups = groups;
-       
-        for(var group of groups) {
-            this.groupMap[group.getName()] = group;
-        }
     }
 
+    /** Configures the search service and rebuilds the index. Throws if search cannot be set up. */
     async start() {
+        await this.configure();
         await this.buildIndex();
         this.iid = setInterval(this.tick.bind(this), this.tickRate);
     }
 
+    async configure() {
+        const baseUrl = process.env.LOOKUP_BASE_URL;
+        if (!baseUrl) {
+            throw new Error('LOOKUP_BASE_URL is not set. It must point to the search service (DBpedia Lookup 1.2.0 or later), e.g. http://lookup:8082');
+        }
+
+        console.log(`Waiting for the search service at ${baseUrl}...`);
+        if (!await waitForLookup(baseUrl, 30, 1000)) {
+            throw new Error(`The search service is not reachable at ${baseUrl}.`);
+        }
+
+        const endpoint = `${process.env.DATABUS_DATABASE_URL}/sparql`;
+        await LookupClient.configure(baseUrl, endpoint);
+        console.log(`Search service configured, data source ${endpoint}.`);
+    }
+
     /**
      * Rebuilds the whole search index. Runs before the workers start serving, so nobody
-     * sees the index while it is empty. Clearing first removes documents of resources that
-     * no longer exist; re-indexing alone only adds and updates documents.
+     * sees the index while it is empty. Failed queries are logged, the start goes on.
      */
     async buildIndex() {
-
-        await IndexingTask.clearIndex();
-
-        for(var group of this.groups) {
-            let indexingTask = new IndexingTask(null, group);
-            await indexingTask.run();
+        try {
+            const report = await LookupClient.rebuild(process.env.LOOKUP_BASE_URL);
+            LookupClient.logReport('Search index rebuilt', report);
+        } catch (err) {
+            console.log(`Failed to rebuild the search index: ${err.message}`);
         }
     }
 
@@ -48,7 +58,6 @@ class IndexManager {
     }
 
     tick() {
-       
         if(this.isRunningTask) {
             return;
         }
@@ -60,25 +69,15 @@ class IndexManager {
         this.runNextTask();
     }
 
-    updateResource(resourceURI, indexGroupName) {
+    /** Queues a reindex of the resource; a resource already queued is not queued twice. */
+    updateResource(resourceURI) {
 
         if(resourceURI == null) {
             return;
         }
 
-        if(indexGroupName != null && this.groupMap[indexGroupName] == undefined) {
-            return;
-        }
+        let indexingTask = new IndexingTask(resourceURI);
 
-        let indexGroup = null;
-
-        if(indexGroupName != null) {
-            indexGroup = this.groupMap[indexGroupName];
-        }
-
-        let indexingTask = new IndexingTask(resourceURI, indexGroup);
-
-        // Leave, if a task like this already exists in the list
         for(var existingTask of this.tasks) {
             if(existingTask.equals(indexingTask)) {
                 return;

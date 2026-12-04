@@ -24,7 +24,7 @@ jsonld.documentLoader = async (url) => {
 
 const store = new Store();
 const docs = new Map();
-/** @type {{ route: string, values: string|null }[]} */
+/** Requests to the search API, oldest first: { route, method, values?, body? } */
 const indexRequests = [];
 let chain = Promise.resolve();
 
@@ -330,18 +330,30 @@ async function handle(req, res) {
     return;
   }
 
+  // Lookup's configuration: recorded so tests can check what the Databus sent
+  if (pathname === '/api/config' && req.method === 'PUT') {
+    const body = (await readBody(req)).toString('utf8');
+    indexRequests.push({ route: pathname, method: req.method, body });
+    send(res, 200, { configuration: {}, warnings: [] }, 'application/json');
+    return;
+  }
+
   // Lookup's index routes: nothing is indexed (search reads the store), but the requests
   // are recorded so tests can check that the Databus asked for them
   if (pathname.startsWith('/api/index/')) {
     const body = await readBody(req);
     let values = null;
-    try {
-      values = parseMultipart(body, req.headers['content-type']).values ?? null;
-    } catch {
-      // no multipart body
+    if ((req.headers['content-type'] || '').startsWith('application/x-www-form-urlencoded')) {
+      values = querystring.parse(body.toString('utf8')).values ?? null;
+    } else {
+      try {
+        values = parseMultipart(body, req.headers['content-type']).values ?? null;
+      } catch {
+        // no multipart body
+      }
     }
-    indexRequests.push({ route: pathname, values });
-    send(res, 200, {}, 'application/json');
+    indexRequests.push({ route: pathname, method: req.method, values });
+    send(res, 200, { status: 'success' }, 'application/json');
     return;
   }
 

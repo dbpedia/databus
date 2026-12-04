@@ -2,6 +2,8 @@ name: "databus-dockerized"
 services:
   databus:
     image: "docker.io/dbpedia/databus:dev"
+    depends_on:
+      - lookup
     ports:
       - 3000:3000 
       - 127.0.0.1:3001:3001 # Prometheus metrics, keep internal
@@ -22,6 +24,12 @@ services:
       - ${DATA_PATH}/data/dav/:/databus/server/dav/
       - ${DATA_PATH}/data/sqlite/:/databus/server/sqlite
       - ${DATA_PATH}/data/keypair/:/databus/server/keypair                                                                 
+  lookup:
+    # DBpedia Lookup, started without configuration: the Databus sends it at startup.
+    # No ports: its configuration and index API has no authentication.
+    image: "ghcr.io/dbpedia/lookup:dev"
+    volumes:
+      - ${DATA_PATH}/data/lookup/:/data
   gstore:
     image: "ghcr.io/dbpedia/gstore:1.1.0"
     environment:
@@ -50,10 +58,3 @@ services:
         echo 'grant SPARQL_SPONGE to \"SPARQL\";' >> /opt/virtuoso-opensource/initdb.d/ini.sql &&
         echo 'grant SPARQL_SELECT_FED to \"SPARQL\";' > /opt/virtuoso-opensource/initdb.d/ini.sql &&
         /virtuoso-entrypoint.sh"
-  lookup:
-    image: "docker.io/dbpedia/lookup:dev"
-    ports:
-      - 3004:8082
-    volumes:
-      - ${DATA_PATH}/data/index/:/index
-      - ../search/servlet-config.yml:/resources/config.yml

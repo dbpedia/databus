@@ -29,6 +29,8 @@ sudo npm install -g npm@latest
 sudo apt-get install docker docker-compose
 ```
 
+  On Linux, also add `127.0.0.1 host.docker.internal` to `/etc/hosts` (Docker Desktop does this on Windows and macOS).
+
 * `php`: v8.1.0 or higher
 ```
 sudo apt install php-cli
@@ -92,10 +94,8 @@ The `build-docker-image.sh` script will install all npm dependencies for the ser
 Go to the `devenv` directory of the repository and start the database and lookup search containers
 
 ```
-make env-build
 make env-start
 ```
-
 You can restart these containers using `make env-restart`.
 Additionally, there is a make instruction for a restart with database wipe  (`make env-clean-start`)
 

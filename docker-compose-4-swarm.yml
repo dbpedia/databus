@@ -5,7 +5,7 @@ services:
     environment:
       DATABUS_RESOURCE_BASE_URL: ${DATABUS_RESOURCE_BASE_URL}
       DATABUS_DATABASE_URL: "http://databus_gstore:8080"
-      LOOKUP_BASE_URL: "http://lookup:8082"
+      LOOKUP_BASE_URL: "http://databus_lookup:8082"
       DATABUS_OIDC_ISSUER_BASE_URL: ${DATABUS_OIDC_ISSUER_BASE_URL}
       DATABUS_NAME: ${DATABUS_NAME}
       DATABUS_ORG_ICON: ${DATABUS_ORG_ICON}
@@ -24,6 +24,13 @@ services:
       - ./data/${CLIENT_ID}/keypair/:/databus/server/keypair
       - ./data/${CLIENT_ID}/tls/:/tls:ro
       - ./data/${CLIENT_ID}/tls/caddy:/root/.local/share/caddy/
+    networks:
+      - ${CLIENT_ID}_network
+  databus_lookup:
+    # DBpedia Lookup, started without configuration: the Databus sends it at startup
+    image: "ghcr.io/dbpedia/lookup:dev"
+    volumes:
+      - ./data/${CLIENT_ID}/lookup/:/data
     networks:
       - ${CLIENT_ID}_network
   databus_gstore:
@@ -53,13 +60,6 @@ services:
         echo 'grant SPARQL_SELECT_FED to \"SPARQL\";' > /opt/virtuoso-opensource/initdb.d/ini.sql &&
         /virtuoso-entrypoint.sh
       ""
-    networks:
-      - ${CLIENT_ID}_network
-  databus_lookup:
-    image: lookup:dev
-    volumes:
-      - ./data/index/:/index
-      - ../search/servlet-config.yml:/resources/config.yml
     networks:
       - ${CLIENT_ID}_network
 networks:

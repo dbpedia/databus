@@ -3,6 +3,8 @@ name: "databus-nodejs-dockerized"
 services:
   databus:
     image: "ghcr.io/dbpedia/databus:dev"
+    depends_on:
+      - lookup
     ports:
       - 3000:3000 # HTTP:  Databus web UI
 #      - 80:80       # ** uncomment if proxy enabled only** HTTP port of included proxy (caddy) necessary for Auto-HTTPS via ACME and HTTP->HTTPS redirect                                                  
@@ -31,6 +33,12 @@ services:
       - ./data/keypair/:/databus/server/keypair
       - ./data/tls/:/tls:ro # path for TLS (HTTPS) certs when using integrated caddy proxy                                                                                                                 
       - ./data/tls/caddy:/root/.local/share/caddy/ # path for caddy settings esp. automatic TLS certificates
+  lookup:
+    # DBpedia Lookup, started without configuration: the Databus sends it at startup.
+    # No ports: its configuration and index API has no authentication.
+    image: "ghcr.io/dbpedia/lookup:dev"
+    volumes:
+      - ./data/lookup/:/data
   gstore:
     image: "ghcr.io/dbpedia/gstore:dev"
     environment:
@@ -61,10 +69,3 @@ services:
         echo 'grant SPARQL_SPONGE to \"SPARQL\";' >> /opt/virtuoso-opensource/initdb.d/ini.sql &&
         echo 'grant SPARQL_SELECT_FED to \"SPARQL\";' > /opt/virtuoso-opensource/initdb.d/ini.sql &&
         /virtuoso-entrypoint.sh"
-  lookup:
-    image: "docker.io/dbpedia/lookup:dev"
-    ports:
-      - 3004:8082
-    volumes:
-      - ./data/index/:/index
-      - ./search/servlet-config.yml:/resources/config.yml

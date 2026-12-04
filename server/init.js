@@ -8,7 +8,6 @@ const DatabusUserDatabase = require('./userdb.js');
 const MetricsManager = require('./app/api/statistics/metrics-manager.js');
 const JsonldLoader = require('./app/common/utils/jsonld-loader.js');
 const waitForService = require('./app/common/utils/wait-for-service.js');
-const { waitForLookup } = require('./app/common/utils/wait-for-service.js');
 
 function writeManifest() {
 
@@ -171,14 +170,7 @@ module.exports = async function (indexer) {
   console.log(`Waiting for gstore service...`);
 
   if (!await waitForService(process.env.DATABUS_DATABASE_URL, 30, 1000)) {
-    throw new Error(`gstore not reachable at ${process.env.DATABUS_DATABASE_URL}. Start with: docker compose up -d gstore virtuoso lookup`);
-  }
-
-  if (process.env.LOOKUP_BASE_URL != null) {
-    console.log(`Waiting for lookup service...`);
-    if (!await waitForLookup(process.env.LOOKUP_BASE_URL, 30, 1000)) {
-      throw new Error(`lookup not reachable at ${process.env.LOOKUP_BASE_URL}. Start with: docker compose up -d lookup`);
-    }
+    throw new Error(`gstore not reachable at ${process.env.DATABUS_DATABASE_URL}. Start with: docker compose up -d gstore virtuoso`);
   }
 
   await initializeContext();
