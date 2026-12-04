@@ -70,6 +70,4 @@ The Docker image no longer includes `curl`. If your healthchecks run `curl` insi
 **Full Changelog**: https://github.com/dbpedia/databus/compare/2.1.4...2.1.5
 ```
 
-## Changelog in the docs
-
-[release-notes.md](release-notes.md) keeps a shorter list per version. Add the release's entries there too, and file them under the version tag that actually contains the change.
+The release notes live only in the GitHub releases; the repository keeps no changelog file.
