@@ -51,6 +51,7 @@ function GroupPageController($scope, $http, $sce, $interval, $location, collecti
 
       artifact.title = DatabusUtils.stringOrFallback(artifact.title, artifact.latestVersionTitle);
       artifact.abstract = DatabusUtils.stringOrFallback(artifact.abstract, artifact.latestVersionAbstract);
+      artifact.abstractHtml = DatabusUtils.renderMarkdown(artifact.abstract);
       artifact.description = DatabusUtils.stringOrFallback(artifact.description, artifact.latestVersionDescription);
     }
 
