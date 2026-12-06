@@ -850,9 +850,9 @@ paths:
         
           * The input data must be supplied as Json-LD 
           
-          * The input data will be filtered with this [construct query](./server/app/common/queries/constructs/construct-account.sparql)
+          * The input data will be filtered with this [construct query](https://github.com/dbpedia/databus/blob/main/server/app/common/queries/constructs/construct-account.sparql)
   
-          * The **filtered data** must conform to these [SHACL shapes](./server/app/common/shacl/dataid-shacl.ttl)
+          * The **filtered data** must conform to these [SHACL shapes](https://github.com/dbpedia/databus/blob/main/server/app/common/res/shacl/account.shacl)
       "
       operationId: "create-account"
       tags:
