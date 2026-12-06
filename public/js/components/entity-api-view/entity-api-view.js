@@ -17,8 +17,16 @@ function EntityApiViewController() {
         let response = await ctrl.entity.register();
         ctrl.log = response.data.log;
         ctrl.isSuccess = true;
-      } catch(err) {
-        ctrl.log = err.data.log;
+      } catch (err) {
+        const log = err?.data?.log;
+        if (Array.isArray(log) && log.length > 0) {
+          ctrl.log = log;
+        } else {
+          const msg = err?.status === 401
+            ? 'Your session may have expired. Please sign in again and retry registration.'
+            : 'Registration failed. Please try again.';
+          ctrl.log = [{ level: 'error', msg }];
+        }
         ctrl.isError = true;
       }
     }
