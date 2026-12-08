@@ -293,17 +293,17 @@ class ServerUtils {
 
   static RDF_ACCEPTED(req, res, next) {
     var acceptHeader = req.get('Accept');
-    return acceptHeader.includes('rdf+turtle') ? next() : next("route");
+    return acceptHeader?.includes('rdf+turtle') ? next() : next("route");
   }
 
   static SPARQL_ACCEPTED(req, res, next) {
     var acceptHeader = req.get('Accept');
-    return acceptHeader.includes('sparql') ? next() : next("route");
+    return acceptHeader?.includes('sparql') ? next() : next("route");
   }
 
   static JSON_ACCEPTED(req, res, next) {
     var acceptHeader = req.get('Accept');
-    return acceptHeader.includes('json') ? next() : next("route");
+    return acceptHeader?.includes('json') ? next() : next("route");
   }
 
   static WGET(req, res, next) {
