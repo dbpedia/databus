@@ -1,6 +1,7 @@
 const { suite } = require('uvu');
 const assert = require('uvu/assert');
 const rp = require('./utils/rp');
+const http = require('http');
 
 const TestHarness = require('./utils/test-harness');
 const UriUtils = require('../common/utils/uri-utils');
@@ -36,6 +37,17 @@ test('READ: collection exists after creation', async () => {
 
 test('GET SPARQL: collection sparql can be read', async () => {
   await TestHarness.assertStatus(TestHarness.getOptions(collectionUri(), 'text/sparql'), 200);
+});
+
+test('GET without Accept header: does not crash', async () => {
+  // fetch (used by rp) always sends an Accept header, http.get does not
+  const status = await new Promise((resolve, reject) => {
+    http.get(collectionUri(), (res) => {
+      res.resume();
+      resolve(res.statusCode);
+    }).on('error', reject);
+  });
+  assert.is(status, 200);
 });
 
 /** Index requests sent before the delete, so only the delete's own requests count */
