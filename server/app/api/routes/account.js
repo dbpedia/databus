@@ -18,6 +18,31 @@ const { requestSearchIndexUpdate } = require('../../common/utils/search-index.js
 
 
 
+/**
+ * Returns the name of the account that an account-scoped request edits, or sends an
+ * error response and returns null. The account can be passed as accountName (query or
+ * body). Without it, the caller's only account is used; an API key is bound to one account.
+ */
+function resolveAccountName(req, res) {
+  const accounts = ServerUtils.getAuthInfoFromRequest(req).info.accounts || [];
+  const requested = req.query.accountName ?? req.body?.accountName;
+
+  if (requested != null) {
+    if (!accounts.some(a => a.accountName == requested)) {
+      res.status(403).send('Not allowed to edit this account.\n');
+      return null;
+    }
+    return requested;
+  }
+
+  if (accounts.length != 1) {
+    res.status(400).send('Missing parameter accountName.\n');
+    return null;
+  }
+
+  return accounts[0].accountName;
+}
+
 module.exports = function (router, protector) {
 
 
@@ -177,11 +202,14 @@ module.exports = function (router, protector) {
   router.post('/api/account/webid/remove', protector.protect(), async function (req, res, next) {
     try {
 
-      var auth = ServerUtils.getAuthInfoFromRequest(req);
+      var accountName = resolveAccountName(req, res);
+      if (accountName == null) {
+        return;
+      }
       var webIdUri = decodeURIComponent(req.query.uri);
 
       var path = Constants.DATABUS_FILE_WEBID;
-      var accountJson = await GstoreHelper.read(auth.info.accountName, path);
+      var accountJson = await GstoreHelper.read(accountName, path);
       var expandedGraphs = await jsonld.flatten(await jsonld.expand(accountJson));
 
       expandedGraphs = expandedGraphs.filter(function (value, index, arr) {
@@ -189,7 +217,7 @@ module.exports = function (router, protector) {
       });
 
       var compactedGraph = await jsonld.compact(expandedGraphs, defaultContext);
-      var result = await GstoreHelper.save(auth.info.accountName, path, compactedGraph);
+      var result = await GstoreHelper.save(accountName, path, compactedGraph);
 
       res.status(200).send('WebId removed from account.\n');
       return;
@@ -203,9 +231,12 @@ module.exports = function (router, protector) {
   router.post('/api/account/webid/add', protector.protect(), async function (req, res, next) {
 
     try {
-      var auth = ServerUtils.getAuthInfoFromRequest(req);
+      var accountName = resolveAccountName(req, res);
+      if (accountName == null) {
+        return;
+      }
       var webIdUri = decodeURIComponent(req.query.uri);
-      var accountUri = `${process.env.DATABUS_RESOURCE_BASE_URL}/${auth.info.accountName}`;
+      var accountUri = `${process.env.DATABUS_RESOURCE_BASE_URL}/${accountName}`;
 
       console.log(`Trying to connect ${webIdUri} to ${accountUri}.`);
 
@@ -215,15 +246,15 @@ module.exports = function (router, protector) {
 
       for (var quad of quads) {
 
-        if (quad.subject.id != webIdUri) {
+        if (quad.subject.value != webIdUri) {
           continue;
         }
 
-        if (quad.predicate.id != DatabusUris.FOAF_ACCOUNT) {
+        if (quad.predicate.value != DatabusUris.FOAF_ACCOUNT) {
           continue;
         }
 
-        if (quad.object.id != accountUri) {
+        if (quad.object.value != accountUri) {
           continue;
         }
 
@@ -238,7 +269,7 @@ module.exports = function (router, protector) {
 
       // Add triple to account!
       var path = Constants.DATABUS_FILE_WEBID;
-      var accountJson = await GstoreHelper.read(auth.info.accountName, path);
+      var accountJson = await GstoreHelper.read(accountName, path);
       var expandedGraphs = await jsonld.flatten(await jsonld.expand(accountJson));
 
       for (var graph of expandedGraphs) {
@@ -262,7 +293,7 @@ module.exports = function (router, protector) {
         compactedGraph[DatabusUris.JSONLD_CONTEXT] = process.env.DATABUS_CONTEXT_URL;
       }
 
-      await GstoreHelper.save(auth.info.accountName, path, compactedGraph);
+      await GstoreHelper.save(accountName, path, compactedGraph);
 
       res.status(200).send('WebId linked to account.\n');
       return;
@@ -275,17 +306,20 @@ module.exports = function (router, protector) {
   router.post('/api/account/mods/search-extensions/add', protector.protect(), async function (req, res, next) {
 
     try {
-      var auth = ServerUtils.getAuthInfoFromRequest(req);
+      var accountName = resolveAccountName(req, res);
+      if (accountName == null) {
+        return;
+      }
 
       // Get the request input
       var searchExtensionUri = decodeURIComponent(req.query.uri);
       var searchExtensionAdapter = req.query.adapter;
 
-      var accountUri = UriUtils.createResourceUri([auth.info.accountName]);
+      var accountUri = UriUtils.createResourceUri([accountName]);
 
       // Add triple to account!
       var path = Constants.DATABUS_FILE_WEBID;
-      var accountJsonLd = await GstoreHelper.read(auth.info.accountName, path);
+      var accountJsonLd = await GstoreHelper.read(accountName, path);
 
       var expandedGraphs = await jsonld.flatten(await jsonld.expand(accountJsonLd));
 
@@ -322,7 +356,7 @@ module.exports = function (router, protector) {
       expandedGraphs.push(extensionGraph);
 
       var compactedGraph = await jsonld.compact(expandedGraphs, defaultContext);
-      await GstoreHelper.save(auth.info.accountName, path, compactedGraph);
+      await GstoreHelper.save(accountName, path, compactedGraph);
 
       res.status(200).send('Search extension has been saved.\n');
       return;
@@ -335,7 +369,10 @@ module.exports = function (router, protector) {
   router.post('/api/account/mods/search-extensions/remove', protector.protect(), async function (req, res, next) {
 
     try {
-      var auth = ServerUtils.getAuthInfoFromRequest(req);
+      var accountName = resolveAccountName(req, res);
+      if (accountName == null) {
+        return;
+      }
 
       // Get the request input
       var searchExtensionUri = decodeURIComponent(req.query.uri);
@@ -345,7 +382,7 @@ module.exports = function (router, protector) {
         return;
       }
 
-      var accountJsonLd = await GstoreHelper.read(auth.info.accountName, Constants.DATABUS_FILE_WEBID);
+      var accountJsonLd = await GstoreHelper.read(accountName, Constants.DATABUS_FILE_WEBID);
       var expandedGraphs = await jsonld.flatten(await jsonld.expand(accountJsonLd));
 
       expandedGraphs = expandedGraphs.filter(function (graph) {
@@ -354,7 +391,7 @@ module.exports = function (router, protector) {
       });
 
       var compactedGraph = await jsonld.compact(expandedGraphs, defaultContext);
-      await GstoreHelper.save(auth.info.accountName, Constants.DATABUS_FILE_WEBID, compactedGraph);
+      await GstoreHelper.save(accountName, Constants.DATABUS_FILE_WEBID, compactedGraph);
 
       res.status(200).send('Search extension has been removed.\n');
       return;
@@ -368,15 +405,18 @@ module.exports = function (router, protector) {
   router.post('/api/account/access/grant', protector.protect(), async function (req, res, next) {
 
     try {
-      var auth = ServerUtils.getAuthInfoFromRequest(req);
+      var accountName = resolveAccountName(req, res);
+      if (accountName == null) {
+        return;
+      }
       var grantUri = decodeURIComponent(req.query.uri);
-      var accountUri = `${process.env.DATABUS_RESOURCE_BASE_URL}/${auth.info.accountName}`;
+      var accountUri = `${process.env.DATABUS_RESOURCE_BASE_URL}/${accountName}`;
 
       console.log(`Trying to grant access to ${accountUri} to ${grantUri}.`);
 
       // Add triple to account!
       var path = Constants.DATABUS_FILE_WEBID;
-      var accountJson = await GstoreHelper.read(auth.info.accountName, path);
+      var accountJson = await GstoreHelper.read(accountName, path);
       var expandedGraphs = await jsonld.flatten(await jsonld.expand(accountJson));
 
       var policyGraphs = JsonldUtils.getTypedGraphs(expandedGraphs, DatabusUris.S4AC_ACCESS_POLICY);
@@ -404,7 +444,7 @@ module.exports = function (router, protector) {
 
       // console.log(compactedGraph);
 
-      var result = await GstoreHelper.save(auth.info.accountName, path, compactedGraph);
+      var result = await GstoreHelper.save(accountName, path, compactedGraph);
       res.status(200).send('Access granted to account.\n');
       return;
 
@@ -417,11 +457,14 @@ module.exports = function (router, protector) {
   router.post('/api/account/access/revoke', protector.protect(), async function (req, res, next) {
     try {
 
-      var auth = ServerUtils.getAuthInfoFromRequest(req);
+      var accountName = resolveAccountName(req, res);
+      if (accountName == null) {
+        return;
+      }
       var revokeUri = decodeURIComponent(req.query.uri);
 
       var path = Constants.DATABUS_FILE_WEBID;
-      var accountJson = await GstoreHelper.read(auth.info.accountName, path);
+      var accountJson = await GstoreHelper.read(accountName, path);
       var expandedGraphs = await jsonld.flatten(await jsonld.expand(accountJson));
 
       expandedGraphs = expandedGraphs.filter(function (value, index, arr) {
@@ -429,7 +472,7 @@ module.exports = function (router, protector) {
       });
 
       var compactedGraph = await jsonld.compact(expandedGraphs, defaultContext);
-      var result = await GstoreHelper.save(auth.info.accountName, path, compactedGraph);
+      var result = await GstoreHelper.save(accountName, path, compactedGraph);
 
       res.status(200).send('WebId removed from account.\n');
       return;
