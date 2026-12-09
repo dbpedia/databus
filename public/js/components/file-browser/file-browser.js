@@ -104,6 +104,7 @@ function FileBrowserController($http, $scope) {
 
   ctrl.querySparql = async function (query) {
 
+    const requestRevision = ++ctrl.lastRequestRevision;
     ctrl.isLoading = true;
     ctrl.totalSize = 0;
     ctrl.numFiles = 0;
@@ -120,6 +121,10 @@ function FileBrowserController($http, $scope) {
       }
 
       var updateResponse = await ctrl.$http(req);
+
+      if (requestRevision !== ctrl.lastRequestRevision) {
+        return;
+      }
 
       var data = updateResponse.data;
 
@@ -146,9 +151,9 @@ function FileBrowserController($http, $scope) {
       }
 
       ctrl.totalSize = ctrl.formatUploadSize(ctrl.totalSize);
-      await ctrl.loadDownloadCounts();
+      await ctrl.loadDownloadCounts(requestRevision);
 
-      if (!$scope.$root.$$phase) {
+      if (requestRevision === ctrl.lastRequestRevision && !$scope.$root.$$phase) {
         ctrl.$scope.$apply();
       }
 
@@ -160,7 +165,7 @@ function FileBrowserController($http, $scope) {
   /**
    * Fetches the persisted download counts of the listed files (see download-metrics.md)
    */
-  ctrl.loadDownloadCounts = async function () {
+  ctrl.loadDownloadCounts = async function (requestRevision) {
     ctrl.totalDownloads = 0;
     var bindings = ctrl.queryResult.bindings;
 
@@ -182,6 +187,10 @@ function FileBrowserController($http, $scope) {
         data: "format=json&query=" + encodeURIComponent(query),
         headers: { "Content-type": "application/x-www-form-urlencoded" },
       });
+
+      if (requestRevision !== ctrl.lastRequestRevision) {
+        return;
+      }
 
       var counts = {};
       for (var row of res.data.results.bindings) {
