@@ -59,6 +59,29 @@ test('SEARCH account by label returns 200', async () => {
   await TestHarness.waitForSearchHit('Test Label', accountUri);
 });
 
+/** Ids of the accounts /api/search returns for a raw (already encoded) query string */
+async function searchAccounts(rawQueryString) {
+  const response = await rp({
+    method: 'GET',
+    uri: `${process.env.DATABUS_RESOURCE_BASE_URL}/api/search?${rawQueryString}&typeName=Account`,
+    json: true,
+    resolveWithFullResponse: true,
+  });
+  assert.is(response.statusCode, 200);
+  return response.body.docs.map(doc => doc.id[0]);
+}
+
+test('SEARCH passes encoded special characters on to the search service', async () => {
+  const accountUri = `${process.env.DATABUS_RESOURCE_BASE_URL}/${test_account.ACCOUNT_NAME}`;
+
+  // an encoded & inside a value must not split it into a new parameter
+  assert.ok((await searchAccounts('x=%26query%3Dnomatch&query=Test%20Label')).includes(accountUri));
+
+  // & and # are part of the query, so it no longer matches "Test Label"
+  assert.not.ok((await searchAccounts('query=Test%26Label')).includes(accountUri));
+  assert.not.ok((await searchAccounts('query=%23Test')).includes(accountUri));
+});
+
 test('GET created account returns 200', async () => {
   await TestHarness.assertStatus({
     headers: { 'x-api-key': master_account.APIKEY, Accept: 'application/ld+json' },
