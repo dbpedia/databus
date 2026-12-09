@@ -212,14 +212,14 @@ module.exports = function (router, protector, webdav) {
 
   router.get('/api/search', cors(), function (req, res, next) {
 
-    var queryString = '';
-    var first = true;
+    // req.query holds decoded values, so encode them again for the search service
+    var params = new URLSearchParams();
 
     for (var param in req.query) {
-      queryString += `${first ? '?' : '&'}${param}=${req.query[param]}`;
-      first = false;
+      params.append(param, req.query[param]);
     }
 
+    var queryString = params.size > 0 ? `?${params}` : '';
     var search = `${process.env.LOOKUP_BASE_URL}/api/search${queryString}`;
 
     http.get(search, function (response) {
