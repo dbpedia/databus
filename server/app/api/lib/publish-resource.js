@@ -52,7 +52,9 @@ async function publishResource(req, res, WriterClass, uri, writerOptions = {}) {
       res.status(err.statusCode).json(logger.getReport());
       return;
     }
-    throw err;
+    console.error(`Failed to publish ${uri}`, err);
+    logger.error(uri, "Publishing failed unexpectedly. Check the server logs for details.", null);
+    res.status(500).json(logger.getReport());
   }
 }
 
