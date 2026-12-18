@@ -66,8 +66,7 @@ class GstoreResource {
       });
       return response.status;
     } catch (error) {
-      var responseData = error.response.data;
-      console.error('Error saving document:', this.content, responseData);
+      console.error('Error saving document:', error.response?.data ?? error.message);
       throw error;
     }
   }
