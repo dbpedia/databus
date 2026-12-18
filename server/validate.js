@@ -11,11 +11,12 @@ const DatabusLogLevel = require('./app/common/databus-log-level.js');
 const DatabusUris = require('../public/js/utils/databus-uris.js');
 const GstoreResource = require('./app/api/lib/gstore-resource.js');
 const AccountUtils = require('./app/common/utils/account-utils.js');
+const log = require('./app/common/server-logger').child('validate');
 
 
 async function verifyAccountIntegrity(indexer) {
 
-  console.log(`Verifying user account integrity`);
+  log.info(`Verifying user account integrity`);
   var userDatabase = new DatabusUserDatabase();
   await userDatabase.connect();
 
@@ -27,7 +28,7 @@ async function verifyAccountIntegrity(indexer) {
       
       if (!exists) {
         // Redirect to the specific account page
-        console.log(`No account found for user ${account.accountName}. Creating account...`);
+        log.info(`No account found for user ${account.accountName}. Creating account...`);
         var accountUri = `${process.env.DATABUS_RESOURCE_BASE_URL}/${account.accountName}`;
         
         var personUri = `${process.env.DATABUS_RESOURCE_BASE_URL}/${account.accountName}${DatabusConstants.WEBID_THIS}`;
@@ -52,7 +53,7 @@ async function verifyAccountIntegrity(indexer) {
           }
         }
 
-        console.log(`Creating account { name: ${account.accountName}, label: ${accountLabel}, img: ${accountImg} }`);
+        log.info(`Creating account { name: ${account.accountName}, label: ${accountLabel}, img: ${accountImg} }`);
         var accountJsonLd = await AccountUtils.createAccountGraphs(
           accountUri, account.accountName, accountLabel, accountImg, null, null);
 
@@ -61,10 +62,10 @@ async function verifyAccountIntegrity(indexer) {
         await gstoreResource.save();
 
         indexer.updateResource(accountUri);
-        console.log(`Created new default account for user ${account.accountName}`);
+        log.info(`Created new default account for user ${account.accountName}`);
       }
     } catch(err) {
-        console.log(`Failed to create new default account for user ${account.accountName}`);
+        log.error(`Failed to create new default account for user ${account.accountName}`, err);
     }
   }
 }
@@ -82,21 +83,18 @@ async function waitForService(url, maxAttempts = 10, delayMs = 1000) {
       // Could log or ignore depending on use case
     }
 
-    console.log(`Attempt ${attempt} failed. Retrying in ${delayMs}ms...`);
+    log.debug(`Attempt ${attempt} failed. Retrying in ${delayMs}ms...`);
     await delay(delayMs);
   }
 
-  console.error(`Service at ${url} did not come online after ${maxAttempts} attempts.`);
+  log.error(`Service at ${url} did not come online after ${maxAttempts} attempts.`);
   return false;
 }
 
 module.exports = async function (indexer) {
 
   try {
-
-    console.log("================================================");
-    
-    console.log(`Waiting for context...`);
+    log.info(`Waiting for context...`);
     var defaultContextUrl = `${process.env.DATABUS_RESOURCE_BASE_URL}${Constants.DATABUS_DEFAULT_CONTEXT_PATH}`
     await waitForService(defaultContextUrl, 10, 1000);
 
@@ -105,10 +103,9 @@ module.exports = async function (indexer) {
 
     // TODO: Check availability of manifest
 
-    console.log(`Databus is running!...`);
+    log.info(`Databus is running!...`);
   }
   catch(error) {
-    console.log(`There was an issue during Databus startup!`);
-    console.log(error);
+    log.error(`There was an issue during Databus startup!`, error);
   }
 }

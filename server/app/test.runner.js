@@ -19,22 +19,20 @@ function waitForServerReady(timeoutMs = 120000) {
   const baseUrl = process.env.DATABUS_RESOURCE_BASE_URL;
   return new Promise((resolve, reject) => {
     const deadline = Date.now() + timeoutMs;
-    const readyPattern = /Databus is running!/;
 
     (async function poll() {
-      if (readyPattern.test(serverOutput)) {
-        try {
-          await new Promise((res, rej) => {
-            const req = http.get(`${baseUrl}/res/context.jsonld`, (r) => {
-              if (r.statusCode === 200) res();
-              else rej(new Error(`Unexpected status ${r.statusCode}`));
-            });
-            req.on('error', rej);
+      try {
+        await new Promise((res, rej) => {
+          const req = http.get(`${baseUrl}/res/context.jsonld`, (r) => {
+            r.resume();
+            if (r.statusCode === 200) res();
+            else rej(new Error(`Unexpected status ${r.statusCode}`));
           });
-          resolve();
-          return;
-        } catch (_) {
-        }
+          req.on('error', rej);
+        });
+        resolve();
+        return;
+      } catch (_) {
       }
 
       if (Date.now() >= deadline) {

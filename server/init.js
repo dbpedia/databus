@@ -8,10 +8,12 @@ const DatabusUserDatabase = require('./userdb.js');
 const MetricsManager = require('./app/api/statistics/metrics-manager.js');
 const JsonldLoader = require('./app/common/utils/jsonld-loader.js');
 const waitForService = require('./app/common/utils/wait-for-service.js');
+const { waitForSparql } = waitForService;
+const log = require('./app/common/server-logger').child('init');
 
 function writeManifest() {
 
-  console.log(`Writing manifest...`);
+  log.info(`Writing manifest...`);
 
   // Write environment variables to client constants
   var manifestFile = './manifest.ttl';
@@ -29,12 +31,7 @@ function writeManifest() {
     manifest = manifest.replace(re, placeholderMappings[placeholder]);
   }
 
-  console.log('');
-  console.log('\x1b[36m%s\x1b[0m', `================= MANIFEST =====================`);
-  console.log('');
-  console.log('\x1b[36m%s\x1b[0m', manifest);
-  console.log('\x1b[36m%s\x1b[0m', `================================================`);
-  console.log('');
+  log.debug(`Manifest content:\n${manifest}`);
 
   fs.writeFileSync(manifestFile, manifest, ['utf8']);
 
@@ -42,7 +39,7 @@ function writeManifest() {
 
 function tryCreateKeyPair() {
 
-  console.log(`Creating or loading PEM key-pair...`);
+  log.info(`Creating or loading PEM key-pair...`);
 
   // Create RSA key paths
   var privateKeyFile = __dirname + '/keypair/private-key.pem';
@@ -71,8 +68,8 @@ function tryCreateKeyPair() {
     fs.writeFileSync(publicKeyFile, publicKey.toString('base64'), "utf8");
   }
 
-  console.log(`Using public key at ${publicKeyFile}:`);
-  console.log(fs.readFileSync(publicKeyFile, "utf8"));
+  log.info(`Using public key at ${publicKeyFile}`);
+  log.debug(fs.readFileSync(publicKeyFile, "utf8"));
 }
 
 async function initializeShacl() {
@@ -85,7 +82,7 @@ async function initializeShacl() {
     var shacl = require(`../model/generated/shacl/${file}.shacl`);
     var shaclFile = `${__dirname}/app/common/res/shacl/${file}.shacl`;
 
-    console.log(`Creating SHACL resource /app/common/res/shacl/${file}.shacl`);
+    log.debug(`Creating SHACL resource /app/common/res/shacl/${file}.shacl`);
     fs.writeFileSync(shaclFile, shacl, "utf8");
   }
 }
@@ -94,7 +91,7 @@ async function initializeContext() {
 
   var defaultContextUrl = `${process.env.DATABUS_RESOURCE_BASE_URL}${Constants.DATABUS_DEFAULT_CONTEXT_PATH}`
 
-  console.log(`Using self-hosted jsonld context at ${defaultContextUrl}...`);
+  log.info(`Using self-hosted jsonld context at ${defaultContextUrl}...`);
   process.env.DATABUS_CONTEXT_URL = defaultContextUrl;
 
 
@@ -135,7 +132,7 @@ async function initializeContext() {
     
     var defaultContextUrl = `${process.env.DATABUS_RESOURCE_BASE_URL}${Constants.DATABUS_DEFAULT_CONTEXT_PATH}`
     
-    console.log(`Using self-hosted jsonld context at ${defaultContextUrl}...`);
+    log.info(`Using self-hosted jsonld context at ${defaultContextUrl}...`);
     process.env.DATABUS_CONTEXT_URL = defaultContextUrl;
   }
 
@@ -155,7 +152,7 @@ async function initializeContext() {
 }
 
 async function initializeUserDatabase(indexer) {
-  console.log(`Connecting to User Database...`);
+  log.info(`Connecting to User Database...`);
   var userDatabase = new DatabusUserDatabase();
   await userDatabase.connect();
 }
@@ -163,19 +160,26 @@ async function initializeUserDatabase(indexer) {
 
 module.exports = async function (indexer) {
 
-  console.log(`Initializing...`);
-  console.log(config);
+  log.info(`Initializing...`);
+  log.debug('Server configuration', config);
 
 
-  console.log(`Waiting for gstore service...`);
+  log.info(`Waiting for gstore service...`);
 
   if (!await waitForService(process.env.DATABUS_DATABASE_URL, 30, 1000)) {
     throw new Error(`gstore not reachable at ${process.env.DATABUS_DATABASE_URL}. Start with: docker compose up -d gstore virtuoso`);
   }
 
+  const sparqlEndpoint = process.env.DATABUS_VIRTUOSO_URL
+    || `${process.env.DATABUS_DATABASE_URL.replace(/\/$/, '')}/sparql`;
+  log.info(`Checking Virtuoso SPARQL endpoint availability at ${sparqlEndpoint}...`);
+  if (!await waitForSparql(sparqlEndpoint, 30, 1000)) {
+    throw new Error(`Virtuoso SPARQL endpoint not reachable at ${sparqlEndpoint}.`);
+  }
+
   await initializeContext();
 
-  console.log(`Setting up download metrics...`);
+  log.info(`Setting up download metrics...`);
   await MetricsManager.initialize();
 
   
@@ -190,8 +194,7 @@ module.exports = async function (indexer) {
   writeManifest();
 
   tryCreateKeyPair();
-  console.log(`Done initializing.`);
-  console.log(`================================================`);
+  log.info(`Done initializing.`);
 
 
 }

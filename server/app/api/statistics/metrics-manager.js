@@ -3,6 +3,7 @@ const express = require('express');
 const Constants = require('../../common/constants.js');
 const GstoreHelper = require('../../common/utils/gstore-helper.js');
 const UriUtils = require('../../common/utils/uri-utils.js');
+const log = require('../../common/server-logger').child('metrics');
 
 const LABELS = ['account', 'group', 'artifact', 'version', 'file', 'source'];
 const SOURCES = ['ui', 'api'];
@@ -57,7 +58,7 @@ class MetricsManager {
       MetricsManager.routeCounter.inc(MetricsManager.toLabels(params));
       MetricsManager.dirty = true;
     } catch (err) {
-      console.log(`Tracking download ${JSON.stringify(params)} failed: ${err}`);
+      log.error(`Tracking download ${JSON.stringify(params)} failed`, err);
     }
   }
 
@@ -96,7 +97,7 @@ class MetricsManager {
       }
     }
 
-    console.log(`Restored download counts for ${doc['@graph'].length} files.`);
+    log.info(`Restored download counts for ${doc['@graph'].length} files.`);
   }
 
   /**
@@ -129,7 +130,7 @@ class MetricsManager {
 
     if (!result.isSuccess) {
       MetricsManager.dirty = true;
-      console.log(`Failed to persist download counts: ${result.message}`);
+      log.error(`Failed to persist download counts: ${result.message}`);
     }
   }
 
@@ -148,10 +149,10 @@ class MetricsManager {
       });
 
       app.listen(port, () => {
-        console.log(`Metrics server is running on port ${port}`);
+        log.info(`Metrics server is running on port ${port}`);
       });
     } catch (err) {
-      console.log(`Failed to start metrics server on port ${port}: ${err}`);
+      log.error(`Failed to start metrics server on port ${port}`, err);
     }
   }
 }

@@ -19,6 +19,7 @@ var validate = require('./validate');
 var searchIndexer = null;
 const IndexManager = require('./app/indexing/index-manager.js');
 const MetricsManager = require('./app/api/statistics/metrics-manager.js');
+const log = require('./app/common/server-logger').child('server');
 
 if (cluster.isMaster) {
   masterProcess();
@@ -57,8 +58,7 @@ function createFork(onListening) {
       try {
         searchIndexer.updateResource(message.resource);
       } catch(e) {
-        console.log("Error rebuilding the search index:");
-        console.log(e);
+        log.error("Error rebuilding the search index", e);
       }
     }
   });
@@ -66,87 +66,71 @@ function createFork(onListening) {
 
 async function masterProcess() {
 
-  console.log(`######`);
-  console.log(`#     #   ##   #####   ##   #####  #    #  ####`);
-  console.log(`#     #  #  #    #    #  #  #    # #    # #`);
-  console.log(`#     # #    #   #   #    # #####  #    #  ####`);
-  console.log(`#     # ######   #   ###### #    # #    #      #`);
-  console.log(`#     # #    #   #   #    # #    # #    # #    #`);
-  console.log(`######  #    #   #   #    # #####   ####   ####`);
-  console.log(``)
-
-  console.log(`==== 2 ====`)
-  console.log(`================================================`);
-  console.log(``);
-  console.log(`Environment Variables:`);
-  console.log(`------------------------------------------------`);
-  console.log(`DATABUS_RESOURCE_BASE_URL\t${process.env.DATABUS_RESOURCE_BASE_URL}`);
-  console.log(`DATABUS_DATABASE_URL\t\t${process.env.DATABUS_DATABASE_URL}`);
-  console.log(`DATABUS_NAME\t\t\t${process.env.DATABUS_NAME}`);
-  console.log(`DATABUS_ORG_ICON\t\t${process.env.DATABUS_ORG_ICON}`);
-  console.log(`DATABUS_BANNER_COLOR\t\t${process.env.DATABUS_BANNER_COLOR}`);
-  console.log(`METRICS_PORT\t\t\t${process.env.METRICS_PORT}`);
-  console.log(`HTTP_PROXY\t\t\t${process.env.HTTP_PROXY}`);
-  console.log(`HTTPS_PROXY\t\t\t${process.env.HTTPS_PROXY}`);
-  console.log(`NO_PROXY\t\t\t${process.env.NO_PROXY}`);
-  console.log(``);
-  console.log(`================================================`);
-  console.log(``);
+  log.info(`Starting Databus server...`);
+  log.debug(`Environment configuration`, {
+    DATABUS_RESOURCE_BASE_URL: process.env.DATABUS_RESOURCE_BASE_URL,
+    DATABUS_DATABASE_URL: process.env.DATABUS_DATABASE_URL,
+    DATABUS_VIRTUOSO_URL: process.env.DATABUS_VIRTUOSO_URL,
+    DATABUS_NAME: process.env.DATABUS_NAME,
+    DATABUS_ORG_ICON: process.env.DATABUS_ORG_ICON,
+    DATABUS_BANNER_COLOR: process.env.DATABUS_BANNER_COLOR,
+    METRICS_PORT: process.env.METRICS_PORT,
+    DATABUS_LOG_LEVEL: process.env.DATABUS_LOG_LEVEL || 'info',
+    DATABUS_LOG_FORMAT: process.env.DATABUS_LOG_FORMAT || 'text',
+    DATABUS_HTTP_LOG_FORMAT: process.env.DATABUS_HTTP_LOG_FORMAT || 'dev',
+    DATABUS_LOG_DIR: process.env.DATABUS_LOG_DIR,
+    HTTP_PROXY: process.env.HTTP_PROXY,
+    HTTPS_PROXY: process.env.HTTPS_PROXY,
+    NO_PROXY: process.env.NO_PROXY,
+  });
 
   if(process.env.DATABUS_RESOURCE_BASE_URL == null) {
-    console.log(`Environment variable DATABUS_RESOURCE_BASE_URL not set. Exiting.`);
+    log.error(`Environment variable DATABUS_RESOURCE_BASE_URL not set. Exiting.`);
   }
 
   if(process.env.DATABUS_DATABASE_URL == null) {
-    console.log(`Environment variable DATABUS_DATABASE_URL not set. Exiting.`);
+    log.error(`Environment variable DATABUS_DATABASE_URL not set. Exiting.`);
   }
 
   try {
 
-    console.log(`Setting up search...`)
+    log.info(`Setting up search...`)
     searchIndexer = new IndexManager(1000);
     await searchIndexer.start();
-    console.log(``);
-    console.log(`================================================`);
-    console.log(``);
     await initialize(searchIndexer);
 
     // TODO: Validate startup environment variables
-    console.log(`Number of CPUs is ${numCPUs}`);
-    console.log(`Master ${process.pid} is running`);
+    log.info(`Number of CPUs is ${numCPUs}`);
+    log.info(`Master ${process.pid} is running`);
 
     if(process.env.MAX_WORKERS != undefined) {
       var maxWorkers = parseInt(process.env.MAX_WORKERS);
 
       if(numCPUs > maxWorkers) {
-        console.log(`Number of workers restricted to ${maxWorkers} by ENV:MAX_WORKERS.`);
+        log.info(`Number of workers restricted to ${maxWorkers} by ENV:MAX_WORKERS.`);
         numCPUs = maxWorkers;
       }
     }
     
 
-    console.log(`================================================`);
     var numStartedWorkers = 0;
 
     for (let i = 0; i < numCPUs; i++) {
-      console.log(`Forking process number ${i}...`);
+      log.info(`Forking process number ${i}...`);
 
       createFork(async function () {
         numStartedWorkers++;
         if (numCPUs == numStartedWorkers) {
-          console.log(`================================================`);
-          console.log(`All workers started.`);
+          log.info(`All workers started.`);
 
           await validate(searchIndexer);
-          console.log(`================================================`);
         }
       });
     }
 
 
     cluster.on('exit', (worker, code, signal) => {
-      console.log(`worker ${worker.process.pid} died`);
-      console.log("Forking another worker!");
+      log.warn(`Worker ${worker.process.pid} died (code=${code}, signal=${signal}). Forking another worker!`);
       createFork();
     });
 
@@ -160,19 +144,19 @@ async function masterProcess() {
 
     if(process.env.METRICS_PORT != null) {
       var port = normalizePort(process.env.METRICS_PORT);
-      console.log(`Starting Prometheus metrics server (port ${port})...`);
+      log.info(`Starting Prometheus metrics server (port ${port})...`);
       MetricsManager.startServer(port);
     }
 
   } catch (err) {
-    console.log(`Initialization error: \n${err}`);
+    log.error(`Initialization error`, err);
     process.exit(err ? 1 : 0)
   }
 }
 
 function childProcess() {
   try {
-    console.log(`Worker ${process.pid} started...`);
+    log.info(`Worker ${process.pid} started...`);
 
     var app = require('./app/app');
     var port = normalizePort(process.env.PORT || '3000');
@@ -180,12 +164,12 @@ function childProcess() {
 
     var server = http.createServer(app);
     server.listen(port);
-    server.on('error', onError);
+    server.on('error', (error) => onError(error, port));
     server.on('listening', function () {
-      console.log(`Worker ${process.pid} listening on port ${port}`);
+      log.info(`Worker ${process.pid} listening on port ${port}`);
     });
   } catch(err) {
-    console.log(err);
+    log.error('Worker startup failed', err);
   }
 }
 
@@ -213,7 +197,7 @@ function normalizePort(val) {
  * Event listener for HTTP server "error" event.
  */
 
-function onError(error) {
+function onError(error, port) {
   if (error.syscall !== 'listen') {
     throw error;
   }
@@ -225,11 +209,11 @@ function onError(error) {
   // handle specific listen errors with friendly messages
   switch (error.code) {
     case 'EACCES':
-      console.error(bind + ' requires elevated privileges');
+      log.error(bind + ' requires elevated privileges');
       process.exit(1);
       break;
     case 'EADDRINUSE':
-      console.error(bind + ' is already in use');
+      log.error(bind + ' is already in use');
       process.exit(1);
       break;
     default:
