@@ -53,8 +53,9 @@ async function publishResource(req, res, WriterClass, uri, writerOptions = {}) {
       return;
     }
     console.error(`Failed to publish ${uri}`, err);
-    logger.error(uri, "Publishing failed unexpectedly. Check the server logs for details.", null);
-    res.status(500).json(logger.getReport());
+    const failureReport = new DatabusLogger();
+    failureReport.error(uri, "Publishing failed unexpectedly. Check the server logs for details.", null);
+    res.status(500).json(failureReport.getReport());
   }
 }
 

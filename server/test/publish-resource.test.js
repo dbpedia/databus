@@ -20,3 +20,25 @@ test('unexpected publishing errors return a readable report', async (t) => {
   assert.match(response.body.log[0].msg, /Publishing failed/);
   assert.doesNotMatch(JSON.stringify(response.body), /internal detail/);
 });
+
+test('unexpected failures omit accumulated debug output', async (t) => {
+  const uri = 'https://example.org/group';
+  t.mock.method(jsonld, 'flatten', async () => [{ '@id': uri }]);
+  t.mock.method(console, 'error', () => {});
+  class FailingWriter {
+    constructor(logger) { this.logger = logger; }
+    async writeResource() {
+      this.logger.debug(uri, 'intermediate result', { proof: 'sensitive intermediate' });
+      throw new Error('internal failure');
+    }
+  }
+  const response = {
+    status(code) { this.code = code; return this; },
+    json(body) { this.body = body; }
+  };
+  await publishResource({ query: { 'log-level': 'debug' }, databus: { sub: 'user', accounts: [] }, body: {} },
+    response, FailingWriter, uri);
+  assert.equal(response.code, 500);
+  assert.equal(response.body.log.length, 1);
+  assert.doesNotMatch(JSON.stringify(response.body), /sensitive intermediate|internal failure/);
+});
