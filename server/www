@@ -19,6 +19,7 @@ var validate = require('./validate');
 var searchIndexer = null;
 const IndexManager = require('./app/indexing/index-manager.js');
 const MetricsManager = require('./app/api/statistics/metrics-manager.js');
+const log = require('./app/common/server-logger').child('server');
 
 if (cluster.isMaster) {
   masterProcess();
@@ -57,8 +58,7 @@ function createFork(onListening) {
       try {
         searchIndexer.updateResource(message.resource);
       } catch(e) {
-        console.log("Error rebuilding the search index:");
-        console.log(e);
+        log.error("Error rebuilding the search index", e);
       }
     }
   });
@@ -94,16 +94,16 @@ async function masterProcess() {
   console.log(``);
 
   if(process.env.DATABUS_RESOURCE_BASE_URL == null) {
-    console.log(`Environment variable DATABUS_RESOURCE_BASE_URL not set. Exiting.`);
+    log.error(`Environment variable DATABUS_RESOURCE_BASE_URL not set. Exiting.`);
   }
 
   if(process.env.DATABUS_DATABASE_URL == null) {
-    console.log(`Environment variable DATABUS_DATABASE_URL not set. Exiting.`);
+    log.error(`Environment variable DATABUS_DATABASE_URL not set. Exiting.`);
   }
 
   try {
 
-    console.log(`Setting up search...`)
+    log.info(`Setting up search...`)
     searchIndexer = new IndexManager(1000);
     await searchIndexer.start();
     console.log(``);
@@ -112,14 +112,14 @@ async function masterProcess() {
     await initialize(searchIndexer);
 
     // TODO: Validate startup environment variables
-    console.log(`Number of CPUs is ${numCPUs}`);
-    console.log(`Master ${process.pid} is running`);
+    log.info(`Number of CPUs is ${numCPUs}`);
+    log.info(`Master ${process.pid} is running`);
 
     if(process.env.MAX_WORKERS != undefined) {
       var maxWorkers = parseInt(process.env.MAX_WORKERS);
 
       if(numCPUs > maxWorkers) {
-        console.log(`Number of workers restricted to ${maxWorkers} by ENV:MAX_WORKERS.`);
+        log.info(`Number of workers restricted to ${maxWorkers} by ENV:MAX_WORKERS.`);
         numCPUs = maxWorkers;
       }
     }
@@ -129,13 +129,13 @@ async function masterProcess() {
     var numStartedWorkers = 0;
 
     for (let i = 0; i < numCPUs; i++) {
-      console.log(`Forking process number ${i}...`);
+      log.info(`Forking process number ${i}...`);
 
       createFork(async function () {
         numStartedWorkers++;
         if (numCPUs == numStartedWorkers) {
           console.log(`================================================`);
-          console.log(`All workers started.`);
+          log.info(`All workers started.`);
 
           await validate(searchIndexer);
           console.log(`================================================`);
@@ -145,8 +145,7 @@ async function masterProcess() {
 
 
     cluster.on('exit', (worker, code, signal) => {
-      console.log(`worker ${worker.process.pid} died`);
-      console.log("Forking another worker!");
+      log.warn(`Worker ${worker.process.pid} died (code=${code}, signal=${signal}). Forking another worker!`);
       createFork();
     });
 
@@ -160,19 +159,19 @@ async function masterProcess() {
 
     if(process.env.METRICS_PORT != null) {
       var port = normalizePort(process.env.METRICS_PORT);
-      console.log(`Starting Prometheus metrics server (port ${port})...`);
+      log.info(`Starting Prometheus metrics server (port ${port})...`);
       MetricsManager.startServer(port);
     }
 
   } catch (err) {
-    console.log(`Initialization error: \n${err}`);
+    log.error(`Initialization error`, err);
     process.exit(err ? 1 : 0)
   }
 }
 
 function childProcess() {
   try {
-    console.log(`Worker ${process.pid} started...`);
+    log.info(`Worker ${process.pid} started...`);
 
     var app = require('./app/app');
     var port = normalizePort(process.env.PORT || '3000');
@@ -180,12 +179,12 @@ function childProcess() {
 
     var server = http.createServer(app);
     server.listen(port);
-    server.on('error', onError);
+    server.on('error', (error) => onError(error, port));
     server.on('listening', function () {
-      console.log(`Worker ${process.pid} listening on port ${port}`);
+      log.info(`Worker ${process.pid} listening on port ${port}`);
     });
   } catch(err) {
-    console.log(err);
+    log.error('Worker startup failed', err);
   }
 }
 
@@ -213,7 +212,7 @@ function normalizePort(val) {
  * Event listener for HTTP server "error" event.
  */
 
-function onError(error) {
+function onError(error, port) {
   if (error.syscall !== 'listen') {
     throw error;
   }
@@ -225,11 +224,11 @@ function onError(error) {
   // handle specific listen errors with friendly messages
   switch (error.code) {
     case 'EACCES':
-      console.error(bind + ' requires elevated privileges');
+      log.error(bind + ' requires elevated privileges');
       process.exit(1);
       break;
     case 'EADDRINUSE':
-      console.error(bind + ' is already in use');
+      log.error(bind + ' is already in use');
       process.exit(1);
       break;
     default:

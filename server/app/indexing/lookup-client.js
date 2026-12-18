@@ -5,6 +5,8 @@ const path = require('path');
 const CONFIG_PATH = path.join(__dirname, '../../../search/lookup-config.yml');
 const ENDPOINT_PLACEHOLDER = '${SPARQL_ENDPOINT}';
 
+const log = require('../common/server-logger').child('indexing');
+
 function requireBaseUrl(baseUrl) {
   if (!baseUrl) {
     throw new Error('LOOKUP_BASE_URL is not set. It must point to the search service (DBpedia Lookup 1.2.0 or later), e.g. http://lookup:8082');
@@ -52,7 +54,7 @@ class LookupClient {
       throw new Error(`The search service rejected the configuration (${response.status}): ${errors}`);
     }
     for (const warning of (body && body.warnings) || []) {
-      console.log(`Search configuration warning: ${warning}`);
+      log.warn(`Search configuration warning: ${warning}`);
     }
   }
 
@@ -82,20 +84,20 @@ class LookupClient {
   /** Logs a run report: overall status and every failed query */
   static logReport(label, report) {
     if (!report || typeof report !== 'object') {
-      console.log(`${label}: done`);
+      log.info(`${label}: done`);
       return;
     }
     const docs = report.documents || {};
-    console.log(`${label}: ${report.status} (${docs.written ?? 0} written, ${docs.deleted ?? 0} deleted)`);
+    log.info(`${label}: ${report.status} (${docs.written ?? 0} written, ${docs.deleted ?? 0} deleted)`);
     for (const field of report.fields || []) {
       for (const query of field.queries || []) {
         if (query.error) {
-          console.log(`  ${field.name}[${query.query}] failed: ${query.error}`);
+          log.warn(`  ${field.name}[${query.query}] failed: ${query.error}`);
         }
       }
     }
     for (const warning of report.warnings || []) {
-      console.log(`  warning: ${warning}`);
+      log.warn(`  warning: ${warning}`);
     }
   }
 }

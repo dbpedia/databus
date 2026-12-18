@@ -35,6 +35,9 @@ The Databus container accepts the following environment variables:
 * **METRICS\_FLUSH\_INTERVAL**: Seconds between writes of the download counts to the triple store. Default is *30*.
 * **LOOKUP\_BASE\_URL**: Required. The URL of the search service, `http://lookup:8082` in the provided compose files. It must be [DBpedia Lookup](https://github.com/dbpedia/dbpedia-lookup) 1.2.0 or later. Without it, or if the search service does not accept the configuration, the Databus does not start and logs why.
 * **LOOKUP\_SPARQL\_ENDPOINT**: The SPARQL endpoint the search service reads the index data from. Default is `${DATABUS_DATABASE_URL}/sparql`. Set it when the search service cannot reach the database under that URL, for example when the Databus runs on the host and Lookup in a container (`http://gstore:8080/sparql`).
+* **DATABUS\_LOG\_LEVEL**: Controls server log verbosity. Supported values: `error`, `warn`, `info` (default), `debug`, `silent`.
+* **DATABUS\_LOG\_FORMAT**: Controls server log output format. Supported values: `text` (default) and `json` (structured single-line JSON).
+* **DATABUS\_HTTP\_LOG\_FORMAT**: Controls HTTP access log format (`dev`, `combined`, `common`, `short`, `tiny`, `json`, or `off` to disable). Defaults to `dev` (or `json` when `DATABUS_LOG_FORMAT=json`).
 
 The volumes of the Databus container are best left unchanged. The internal path of the volumes should not be altered. The ourside paths may be changed to any desired path. The keypair folder will store the private and public key of your Databus deployment. The users folder will hold a mini-database associating your OIDC users with Databus users.
 

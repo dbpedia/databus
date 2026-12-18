@@ -19,6 +19,8 @@ var serveIndex = require('serve-index');
 var cors = require('cors');
 const JsonldLoader = require("./common/utils/jsonld-loader");
 const handle404 = require('./common/404');
+const ServerLogger = require('./common/server-logger');
+const log = ServerLogger.child('app');
 
 // Create the main Express application instance
 var app = express();
@@ -80,7 +82,7 @@ initialize(app, memoryStore).then(function () {
 
     // Enable private mode protection if specified in environment variables
     if (process.env.DATABUS_PRIVATE_MODE == "true") {
-      console.log(`Started cluster node in private mode`);
+      log.info(`Started cluster node in private mode`);
       app.all('/{*path}', protector.protect(true, function (req, res) {
         protector.sendError(req, res, 401, 'Unauthorized', "This Databus is private. Please log in.");
       }));
@@ -102,7 +104,7 @@ initialize(app, memoryStore).then(function () {
 
   } catch (err) {
     // Log any errors that occur during initialization
-    console.log(err);
+    log.error('Error configuring application routes', err);
   }
 });
 
@@ -129,7 +131,10 @@ async function initialize(app, memoryStore) {
     app.set('view engine', 'ejs');
 
     // Use logging middleware for HTTP request logging
-    app.use(logger('dev'));
+    const httpLogConfig = ServerLogger.ServerLogger.resolveHttpLogConfig();
+    if (httpLogConfig.enabled) {
+      app.use(logger(httpLogConfig.format));
+    }
 
     // Add built-in body parsers for JSON and URL-encoded data
     app.use(express.json());
@@ -151,7 +156,7 @@ async function initialize(app, memoryStore) {
 
     // Define the path to the local resource directory (SHACL, JSON-LD files, etc.)
     var resourceDirectory = `${__dirname}/common/res/`;
-    console.log(resourceDirectory);
+    log.debug(`Serving static resources from ${resourceDirectory}`);
 
     // Serve files in the /res route with CORS enabled and proper content-type headers
     app.use('/res', cors(), express.static(resourceDirectory, {
@@ -171,7 +176,7 @@ async function initialize(app, memoryStore) {
 
   } catch (err) {
     // Log initialization errors
-    console.log(err);
+    log.error('Error initializing Express application', err);
   }
 }
 

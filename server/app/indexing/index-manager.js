@@ -1,6 +1,7 @@
 const IndexingTask = require('./indexing-task');
 const LookupClient = require('./lookup-client');
 const { waitForLookup } = require('../common/utils/wait-for-service.js');
+const log = require('../common/server-logger').child('indexing');
 
 /**
  * Keeps the search index in step with the database. At startup it configures the search
@@ -27,14 +28,14 @@ class IndexManager {
             throw new Error('LOOKUP_BASE_URL is not set. It must point to the search service (DBpedia Lookup 1.2.0 or later), e.g. http://lookup:8082');
         }
 
-        console.log(`Waiting for the search service at ${baseUrl}...`);
+        log.info(`Waiting for the search service at ${baseUrl}...`);
         if (!await waitForLookup(baseUrl, 30, 1000)) {
             throw new Error(`The search service is not reachable at ${baseUrl}.`);
         }
 
         const endpoint = `${process.env.DATABUS_DATABASE_URL}/sparql`;
         await LookupClient.configure(baseUrl, endpoint);
-        console.log(`Search service configured, data source ${endpoint}.`);
+        log.info(`Search service configured, data source ${endpoint}.`);
     }
 
     /**
@@ -46,7 +47,7 @@ class IndexManager {
             const report = await LookupClient.rebuild(process.env.LOOKUP_BASE_URL);
             LookupClient.logReport('Search index rebuilt', report);
         } catch (err) {
-            console.log(`Failed to rebuild the search index: ${err.message}`);
+            log.error(`Failed to rebuild the search index: ${err.message}`);
         }
     }
 
