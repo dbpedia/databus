@@ -47,7 +47,7 @@ async function publishResource(req, res, WriterClass, uri, writerOptions = {}) {
     res.status(200).json(logger.getReport());
 
   } catch (err) {
-    if (err.name === 'ApiError') {
+    if (err.name === 'ApiError' && err.statusCode < 500) {
       logger.error(err.resource, err.message, err.body);
       res.status(err.statusCode).json(logger.getReport());
       return;
