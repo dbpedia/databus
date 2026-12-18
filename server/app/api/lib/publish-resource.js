@@ -47,12 +47,15 @@ async function publishResource(req, res, WriterClass, uri, writerOptions = {}) {
     res.status(200).json(logger.getReport());
 
   } catch (err) {
-    if (err.name === 'ApiError') {
+    if (err.name === 'ApiError' && err.statusCode < 500) {
       logger.error(err.resource, err.message, err.body);
       res.status(err.statusCode).json(logger.getReport());
       return;
     }
-    throw err;
+    console.error(`Failed to publish ${uri}`, err);
+    const failureReport = new DatabusLogger();
+    failureReport.error(uri, "Publishing failed unexpectedly. Check the server logs for details.", null);
+    res.status(500).json(failureReport.getReport());
   }
 }
 
