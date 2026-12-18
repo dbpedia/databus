@@ -94,9 +94,6 @@ async function waitForService(url, maxAttempts = 10, delayMs = 1000) {
 module.exports = async function (indexer) {
 
   try {
-
-    console.log("================================================");
-    
     log.info(`Waiting for context...`);
     var defaultContextUrl = `${process.env.DATABUS_RESOURCE_BASE_URL}${Constants.DATABUS_DEFAULT_CONTEXT_PATH}`
     await waitForService(defaultContextUrl, 10, 1000);

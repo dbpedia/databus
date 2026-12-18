@@ -37,7 +37,12 @@ The Databus container accepts the following environment variables:
 * **LOOKUP\_SPARQL\_ENDPOINT**: The SPARQL endpoint the search service reads the index data from. Default is `${DATABUS_DATABASE_URL}/sparql`. Set it when the search service cannot reach the database under that URL, for example when the Databus runs on the host and Lookup in a container (`http://gstore:8080/sparql`).
 * **DATABUS\_LOG\_LEVEL**: Controls server log verbosity. Supported values: `error`, `warn`, `info` (default), `debug`, `silent`.
 * **DATABUS\_LOG\_FORMAT**: Controls server log output format. Supported values: `text` (default) and `json` (structured single-line JSON).
-* **DATABUS\_HTTP\_LOG\_FORMAT**: Controls HTTP access log format (`dev`, `combined`, `common`, `short`, `tiny`, `json`, or `off` to disable). Defaults to `dev` (or `json` when `DATABUS_LOG_FORMAT=json`).
+* **DATABUS\_HTTP\_LOG\_FORMAT**: Controls HTTP access log format (`dev`, `combined`, `common`, `short`, `tiny`, `json`, or `off` to disable). Defaults to `dev` (or `json` when `DATABUS_LOG_FORMAT=json`). Unrecognized values log a warning and fall back to `dev`.
+* **DATABUS\_LOG\_DIR**: Optional directory path for persisting rotating server (`databus.log`) and HTTP access (`access.log`) logs (e.g. mounted as a Docker volume `- ./data/logs:/databus/logs`).
+* **DATABUS\_LOG\_MAX\_SIZE**: Maximum size in bytes of each log file before rotation. Default is `10485760` (10 MiB).
+* **DATABUS\_LOG\_MAX\_FILES**: Maximum number of rotated backup log files to retain. Default is `5`.
+* **DATABUS\_ACCESS\_LOG\_FILE**: Optional explicit file path for persisting HTTP access logs (overrides `<DATABUS_LOG_DIR>/access.log`).
+* **DATABUS\_VIRTUOSO\_URL**: Optional SPARQL endpoint URL used on startup to verify Virtuoso availability (defaults to `${DATABUS_DATABASE_URL}/sparql`).
 
 The volumes of the Databus container are best left unchanged. The internal path of the volumes should not be altered. The ourside paths may be changed to any desired path. The keypair folder will store the private and public key of your Databus deployment. The users folder will hold a mini-database associating your OIDC users with Databus users.
 

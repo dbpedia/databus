@@ -8,6 +8,7 @@ const DatabusUserDatabase = require('./userdb.js');
 const MetricsManager = require('./app/api/statistics/metrics-manager.js');
 const JsonldLoader = require('./app/common/utils/jsonld-loader.js');
 const waitForService = require('./app/common/utils/wait-for-service.js');
+const { waitForSparql } = waitForService;
 const log = require('./app/common/server-logger').child('init');
 
 function writeManifest() {
@@ -169,6 +170,13 @@ module.exports = async function (indexer) {
     throw new Error(`gstore not reachable at ${process.env.DATABUS_DATABASE_URL}. Start with: docker compose up -d gstore virtuoso`);
   }
 
+  const sparqlEndpoint = process.env.DATABUS_VIRTUOSO_URL
+    || `${process.env.DATABUS_DATABASE_URL.replace(/\/$/, '')}/sparql`;
+  log.info(`Checking Virtuoso SPARQL endpoint availability at ${sparqlEndpoint}...`);
+  if (!await waitForSparql(sparqlEndpoint, 30, 1000)) {
+    throw new Error(`Virtuoso SPARQL endpoint not reachable at ${sparqlEndpoint}.`);
+  }
+
   await initializeContext();
 
   log.info(`Setting up download metrics...`);
@@ -187,7 +195,6 @@ module.exports = async function (indexer) {
 
   tryCreateKeyPair();
   log.info(`Done initializing.`);
-  console.log(`================================================`);
 
 
 }

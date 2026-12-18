@@ -92,7 +92,7 @@ class LookupClient {
     for (const field of report.fields || []) {
       for (const query of field.queries || []) {
         if (query.error) {
-          log.warn(`  ${field.name}[${query.query}] failed: ${query.error}`);
+          log.error(`${field.name}[${query.query}] failed: ${query.error}`);
         }
       }
     }

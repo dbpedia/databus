@@ -1,8 +1,12 @@
 const { suite } = require('uvu');
 const assert = require('uvu/assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 
 const {
   ServerLogger,
+  RotatingFileSink,
   normalizeLevel,
   normalizeFormat,
 } = require('../common/server-logger');
@@ -107,6 +111,24 @@ test('json format emits valid structured JSON with error details', () => {
   assert.ok(errorEntry.meta.stack.includes('boom'));
 });
 
+test('shared non-cyclic references serialize in full while true cycles become [Circular]', () => {
+  const { stdout, sink } = createMockSink();
+  const logger = new ServerLogger({ level: 'info', format: 'json', processLabel: 'worker:1', sink });
+
+  const shared = { x: 1 };
+  const cyclic = { name: 'node' };
+  cyclic.self = cyclic;
+
+  logger.info('shared', { p: shared, q: shared });
+  logger.info('cycle', cyclic);
+
+  const sharedEntry = JSON.parse(stdout[0]);
+  assert.equal(sharedEntry.meta, { p: { x: 1 }, q: { x: 1 } });
+
+  const cycleEntry = JSON.parse(stdout[1]);
+  assert.equal(cycleEntry.meta, { name: 'node', self: '[Circular]' });
+});
+
 test('child logger inherits configuration and overrides component', () => {
   const { stdout, sink } = createMockSink();
   const parent = new ServerLogger({ level: 'info', format: 'text', processLabel: 'master:1', sink });
@@ -117,15 +139,67 @@ test('child logger inherits configuration and overrides component', () => {
   assert.ok(stdout[0].includes('[INFO] [master:1] [metrics] Metrics server ready'));
 });
 
-test('resolveHttpLogConfig honors DATABUS_HTTP_LOG_FORMAT, DATABUS_LOG_FORMAT, and silent level', () => {
+test('resolveHttpLogConfig honors formats, validates unknown values, and preserves 0 responseTimeMs', () => {
   assert.equal(ServerLogger.resolveHttpLogConfig({}), { enabled: true, format: 'dev' });
   assert.equal(ServerLogger.resolveHttpLogConfig({ DATABUS_HTTP_LOG_FORMAT: 'combined' }), { enabled: true, format: 'combined' });
   assert.equal(ServerLogger.resolveHttpLogConfig({ DATABUS_HTTP_LOG_FORMAT: 'off' }), { enabled: false });
   assert.equal(ServerLogger.resolveHttpLogConfig({ DATABUS_LOG_LEVEL: 'silent' }), { enabled: false });
 
+  const { stderr, sink } = createMockSink();
+  const warnLogger = new ServerLogger({ level: 'warn', format: 'text', processLabel: 'test:1', sink });
+  const fallback = ServerLogger.resolveHttpLogConfig({ DATABUS_HTTP_LOG_FORMAT: ':method :statu' }, warnLogger);
+  assert.equal(fallback, { enabled: true, format: 'dev' });
+  assert.is(stderr.length, 1);
+  assert.ok(stderr[0].includes(':method :statu'));
+
   const jsonCfg = ServerLogger.resolveHttpLogConfig({ DATABUS_LOG_FORMAT: 'json' });
   assert.is(jsonCfg.enabled, true);
   assert.is(typeof jsonCfg.format, 'function');
+
+  const fakeTokens = {
+    method: () => 'GET',
+    url: () => '/health',
+    status: () => '200',
+    res: () => '12',
+    'response-time': () => '0.000',
+    'remote-addr': () => '127.0.0.1',
+  };
+  const accessEntry = JSON.parse(jsonCfg.format(fakeTokens, {}, {}));
+  assert.is(accessEntry.status, 200);
+  assert.is(accessEntry.responseTimeMs, 0);
+});
+
+test('RotatingFileSink persists logs and rotates files when maxSize is exceeded', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'databus-log-test-'));
+  try {
+    const { sink } = createMockSink();
+    const logger = new ServerLogger({
+      component: 'persist',
+      level: 'info',
+      format: 'text',
+      processLabel: 'master:1',
+      logDir: tmpDir,
+      maxFileSize: 120,
+      maxFiles: 2,
+      sink,
+    });
+
+    logger.info('first message that is long enough to trigger rotation soon');
+    logger.info('second message that should push over 120 bytes and rotate');
+    logger.info('third message in the fresh current log file');
+
+    const currentLog = path.join(tmpDir, 'databus.log');
+    const rotatedLog = path.join(tmpDir, 'databus.log.1');
+    assert.ok(fs.existsSync(currentLog));
+    assert.ok(fs.existsSync(rotatedLog));
+    assert.ok(fs.readFileSync(currentLog, 'utf8').includes('third message'));
+
+    const httpCfg = ServerLogger.resolveHttpLogConfig({ DATABUS_LOG_DIR: tmpDir });
+    assert.ok(httpCfg.stream);
+    assert.is(typeof RotatingFileSink, 'function');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });
 
 test.run();

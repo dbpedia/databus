@@ -133,7 +133,8 @@ async function initialize(app, memoryStore) {
     // Use logging middleware for HTTP request logging
     const httpLogConfig = ServerLogger.ServerLogger.resolveHttpLogConfig();
     if (httpLogConfig.enabled) {
-      app.use(logger(httpLogConfig.format));
+      const morganOptions = httpLogConfig.stream ? { stream: httpLogConfig.stream } : undefined;
+      app.use(logger(httpLogConfig.format, morganOptions));
     }
 
     // Add built-in body parsers for JSON and URL-encoded data

@@ -1,4 +1,6 @@
 const cluster = require('cluster');
+const fs = require('fs');
+const path = require('path');
 
 const LEVELS = {
   silent: -1,
@@ -13,6 +15,10 @@ const LEVEL_ALIASES = {
   none: 'silent',
   warning: 'warn',
 };
+
+const ALLOWED_HTTP_FORMATS = new Set(['dev', 'combined', 'common', 'short', 'tiny']);
+const DEFAULT_MAX_LOG_SIZE = 10 * 1024 * 1024; // 10 MiB
+const DEFAULT_MAX_LOG_FILES = 5;
 
 /**
  * Normalizes a log level string into a supported level name.
@@ -36,26 +42,48 @@ function normalizeFormat(raw) {
   return raw.trim().toLowerCase() === 'json' ? 'json' : 'text';
 }
 
+/**
+ * Converts a value into a JSON-safe structure, replacing only true ancestor cycles
+ * with "[Circular]" while allowing shared non-cyclic references to serialize in full.
+ */
+function toJsonSafe(value, ancestors = new Set()) {
+  if (value instanceof Error) {
+    return { name: value.name, message: value.message, stack: value.stack };
+  }
+  if (typeof value === 'bigint') {
+    return value.toString();
+  }
+  if (typeof value !== 'object' || value === null) {
+    return value;
+  }
+  if (ancestors.has(value)) {
+    return '[Circular]';
+  }
+
+  ancestors.add(value);
+  try {
+    if (Array.isArray(value)) {
+      return value.map((item) => toJsonSafe(item, ancestors));
+    }
+    const result = {};
+    for (const [key, val] of Object.entries(value)) {
+      if (val !== undefined && typeof val !== 'function' && typeof val !== 'symbol') {
+        result[key] = toJsonSafe(val, ancestors);
+      }
+    }
+    return result;
+  } finally {
+    ancestors.delete(value);
+  }
+}
+
 function safeJsonStringify(value) {
-  const seen = new WeakSet();
-  return JSON.stringify(value, (_key, val) => {
-    if (val instanceof Error) {
-      return { name: val.name, message: val.message, stack: val.stack };
-    }
-    if (typeof val === 'object' && val !== null) {
-      if (seen.has(val)) return '[Circular]';
-      seen.add(val);
-    }
-    return val;
-  });
+  return JSON.stringify(toJsonSafe(value));
 }
 
 function serializeMeta(meta) {
   if (meta === undefined) return undefined;
-  if (meta instanceof Error) {
-    return { name: meta.name, message: meta.message, stack: meta.stack };
-  }
-  return meta;
+  return toJsonSafe(meta);
 }
 
 function defaultProcessLabel() {
@@ -63,9 +91,55 @@ function defaultProcessLabel() {
 }
 
 /**
+ * Appends log lines to a file with size-based rotation (<file>.1 .. <file>.N).
+ */
+class RotatingFileSink {
+  constructor(filePath, maxSize = DEFAULT_MAX_LOG_SIZE, maxFiles = DEFAULT_MAX_LOG_FILES) {
+    this.filePath = filePath;
+    this.maxSize = Number.isFinite(maxSize) && maxSize > 0 ? maxSize : DEFAULT_MAX_LOG_SIZE;
+    this.maxFiles = Number.isFinite(maxFiles) && maxFiles >= 1 ? maxFiles : DEFAULT_MAX_LOG_FILES;
+    this._dirReady = false;
+  }
+
+  _ensureDir() {
+    if (this._dirReady) return;
+    fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
+    this._dirReady = true;
+  }
+
+  _rotateIfNeeded(nextBytes) {
+    if (!fs.existsSync(this.filePath)) return;
+    const { size } = fs.statSync(this.filePath);
+    if (size + nextBytes <= this.maxSize) return;
+
+    for (let i = this.maxFiles; i >= 1; i--) {
+      const src = i === 1 ? this.filePath : `${this.filePath}.${i - 1}`;
+      const dst = `${this.filePath}.${i}`;
+      if (fs.existsSync(src)) {
+        if (i === this.maxFiles && fs.existsSync(dst)) {
+          fs.unlinkSync(dst);
+        }
+        fs.renameSync(src, dst);
+      }
+    }
+  }
+
+  writeLine(line) {
+    try {
+      this._ensureDir();
+      const payload = line.endsWith('\n') ? line : `${line}\n`;
+      this._rotateIfNeeded(Buffer.byteLength(payload, 'utf8'));
+      fs.appendFileSync(this.filePath, payload, 'utf8');
+    } catch {
+      // Never crash the server if log disk persistence fails
+    }
+  }
+}
+
+/**
  * Structured, level-filtered server logger with zero external dependencies.
- * Reads DATABUS_LOG_LEVEL (error|warn|info|debug|silent, default: info)
- * and DATABUS_LOG_FORMAT (text|json, default: text) when no explicit options are passed.
+ * Reads DATABUS_LOG_LEVEL (error|warn|info|debug|silent, default: info),
+ * DATABUS_LOG_FORMAT (text|json, default: text), and optional DATABUS_LOG_DIR.
  */
 class ServerLogger {
 
@@ -75,6 +149,9 @@ class ServerLogger {
    * @param {string} [options.level] Explicit log level override
    * @param {string} [options.format] Explicit log format override ('text'|'json')
    * @param {string} [options.processLabel] Explicit process label override
+   * @param {string} [options.logDir] Explicit directory for persistent rotating log files
+   * @param {number} [options.maxFileSize] Max bytes per log file before rotation
+   * @param {number} [options.maxFiles] Max rotated backup files to retain
    * @param {object} [options.sink] Output sink with log(line) and error(line)
    */
   constructor(options = {}) {
@@ -82,7 +159,12 @@ class ServerLogger {
     this._explicitLevel = options.level;
     this._explicitFormat = options.format;
     this._processLabel = options.processLabel || null;
+    this._explicitLogDir = options.logDir;
+    this._maxFileSize = options.maxFileSize;
+    this._maxFiles = options.maxFiles;
     this._sink = options.sink || console;
+    this._fileSink = options._fileSink || null;
+    this._fileSinkDir = null;
   }
 
   get level() {
@@ -91,6 +173,25 @@ class ServerLogger {
 
   get format() {
     return normalizeFormat(this._explicitFormat ?? process.env.DATABUS_LOG_FORMAT);
+  }
+
+  _getFileSink() {
+    if (this._fileSink) return this._fileSink;
+    const logDir = this._explicitLogDir ?? process.env.DATABUS_LOG_DIR;
+    if (!logDir || typeof logDir !== 'string' || !logDir.trim()) return null;
+
+    const trimmedDir = logDir.trim();
+    if (this._fileSinkDir !== trimmedDir) {
+      const maxSize = Number(this._maxFileSize ?? process.env.DATABUS_LOG_MAX_SIZE);
+      const maxFiles = Number(this._maxFiles ?? process.env.DATABUS_LOG_MAX_FILES);
+      this._fileSink = new RotatingFileSink(
+        path.join(trimmedDir, 'databus.log'),
+        Number.isFinite(maxSize) && maxSize > 0 ? maxSize : DEFAULT_MAX_LOG_SIZE,
+        Number.isFinite(maxFiles) && maxFiles >= 1 ? maxFiles : DEFAULT_MAX_LOG_FILES
+      );
+      this._fileSinkDir = trimmedDir;
+    }
+    return this._fileSink;
   }
 
   /**
@@ -115,7 +216,11 @@ class ServerLogger {
       level: this._explicitLevel,
       format: this._explicitFormat,
       processLabel: this._processLabel,
+      logDir: this._explicitLogDir,
+      maxFileSize: this._maxFileSize,
+      maxFiles: this._maxFiles,
       sink: this._sink,
+      _fileSink: this._fileSink,
     });
   }
 
@@ -178,6 +283,11 @@ class ServerLogger {
     } else {
       this._sink.log(formatted);
     }
+
+    const fileSink = this._getFileSink();
+    if (fileSink) {
+      fileSink.writeLine(formatted);
+    }
   }
 
   error(message, meta) {
@@ -199,11 +309,12 @@ class ServerLogger {
   /**
    * Resolves morgan HTTP request logging configuration from environment variables.
    * Honors DATABUS_LOG_LEVEL=silent, DATABUS_HTTP_LOG_FORMAT (dev|combined|common|short|tiny|json|off),
-   * and DATABUS_LOG_FORMAT=json.
+   * DATABUS_LOG_FORMAT=json, and optional DATABUS_ACCESS_LOG_FILE / DATABUS_LOG_DIR.
    * @param {object} [env]
-   * @returns {{ enabled: boolean, format?: string | Function }}
+   * @param {ServerLogger} [warnLogger]
+   * @returns {{ enabled: boolean, format?: string | Function, stream?: object }}
    */
-  static resolveHttpLogConfig(env = process.env) {
+  static resolveHttpLogConfig(env = process.env, warnLogger = rootLogger) {
     if (normalizeLevel(env.DATABUS_LOG_LEVEL) === 'silent') {
       return { enabled: false };
     }
@@ -217,25 +328,61 @@ class ServerLogger {
       return { enabled: false };
     }
 
-    const useJson = lowered === 'json' || (!rawHttpFormat && normalizeFormat(env.DATABUS_LOG_FORMAT) === 'json');
-    if (useJson) {
-      const jsonFormatter = (tokens, req, res) => safeJsonStringify({
-        timestamp: new Date().toISOString(),
-        level: 'info',
-        process: defaultProcessLabel(),
-        pid: process.pid,
-        component: 'http',
-        method: tokens.method(req, res),
-        url: tokens.url(req, res),
-        status: Number(tokens.status(req, res)) || null,
-        contentLength: tokens.res(req, res, 'content-length') || null,
-        responseTimeMs: Number(tokens['response-time'](req, res)) || null,
-        remoteAddr: tokens['remote-addr'](req, res) || null,
-      });
-      return { enabled: true, format: jsonFormatter };
+    const accessLogPath = (typeof env.DATABUS_ACCESS_LOG_FILE === 'string' && env.DATABUS_ACCESS_LOG_FILE.trim())
+      ? env.DATABUS_ACCESS_LOG_FILE.trim()
+      : ((typeof env.DATABUS_LOG_DIR === 'string' && env.DATABUS_LOG_DIR.trim())
+        ? path.join(env.DATABUS_LOG_DIR.trim(), 'access.log')
+        : null);
+
+    let stream;
+    if (accessLogPath) {
+      const maxSize = Number(env.DATABUS_LOG_MAX_SIZE);
+      const maxFiles = Number(env.DATABUS_LOG_MAX_FILES);
+      const fileSink = new RotatingFileSink(
+        accessLogPath,
+        Number.isFinite(maxSize) && maxSize > 0 ? maxSize : DEFAULT_MAX_LOG_SIZE,
+        Number.isFinite(maxFiles) && maxFiles >= 1 ? maxFiles : DEFAULT_MAX_LOG_FILES
+      );
+      stream = {
+        write(message) {
+          process.stdout.write(message);
+          fileSink.writeLine(message);
+        },
+      };
     }
 
-    return { enabled: true, format: rawHttpFormat || 'dev' };
+    const useJson = lowered === 'json' || (!rawHttpFormat && normalizeFormat(env.DATABUS_LOG_FORMAT) === 'json');
+    if (useJson) {
+      const jsonFormatter = (tokens, req, res) => {
+        const status = Number(tokens.status(req, res));
+        const responseTime = Number(tokens['response-time'](req, res));
+        return safeJsonStringify({
+          timestamp: new Date().toISOString(),
+          level: 'info',
+          process: defaultProcessLabel(),
+          pid: process.pid,
+          component: 'http',
+          method: tokens.method(req, res),
+          url: tokens.url(req, res),
+          status: Number.isFinite(status) ? status : null,
+          contentLength: tokens.res(req, res, 'content-length') || null,
+          responseTimeMs: Number.isFinite(responseTime) ? responseTime : null,
+          remoteAddr: tokens['remote-addr'](req, res) || null,
+        });
+      };
+      return stream ? { enabled: true, format: jsonFormatter, stream } : { enabled: true, format: jsonFormatter };
+    }
+
+    let format = 'dev';
+    if (lowered) {
+      if (ALLOWED_HTTP_FORMATS.has(lowered)) {
+        format = lowered;
+      } else {
+        warnLogger.warn(`Unsupported DATABUS_HTTP_LOG_FORMAT "${rawHttpFormat}"; falling back to "dev"`);
+      }
+    }
+
+    return stream ? { enabled: true, format, stream } : { enabled: true, format };
   }
 }
 
@@ -243,6 +390,8 @@ const rootLogger = new ServerLogger();
 
 module.exports = rootLogger;
 module.exports.ServerLogger = ServerLogger;
+module.exports.RotatingFileSink = RotatingFileSink;
 module.exports.LEVELS = LEVELS;
+module.exports.ALLOWED_HTTP_FORMATS = ALLOWED_HTTP_FORMATS;
 module.exports.normalizeLevel = normalizeLevel;
 module.exports.normalizeFormat = normalizeFormat;
