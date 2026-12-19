@@ -16,6 +16,7 @@ WEEKLY_KEEP="${WEEKLY_KEEP:-4}"
 MONTHLY_KEEP="${MONTHLY_KEEP:-12}"
 YEARLY_KEEP="${YEARLY_KEEP:-2}"
 REMOTE_TARGET="${REMOTE_TARGET:-}"
+SSH_KNOWN_HOSTS="${SSH_KNOWN_HOSTS:-}"
 NO_STOP=0
 DRY_RUN=0
 OVERRIDE_DATE=""
@@ -43,6 +44,7 @@ Options:
   --monthly-keep <n>     1st-of-month backups to retain, 0=unlimited (default: 12)
   --yearly-keep <n>      Jan-1 backups to retain, 0=unlimited (default: 2)
   --remote <target>      Optional SSH/scp/rsync-over-SSH destination for verified backup
+  --known-hosts <file>   SSH known_hosts file for --remote verification (default: ~/.ssh/known_hosts)
   --no-stop              Skip stopping/starting Docker Compose services
   --dry-run              Print planned actions without modifying files or containers
   --date <YYYY-MM-DD>    Override UTC date (used for retention tier testing)
@@ -142,6 +144,7 @@ while [[ $# -gt 0 ]]; do
     --monthly-keep) MONTHLY_KEEP="$2"; shift 2 ;;
     --yearly-keep) YEARLY_KEEP="$2"; shift 2 ;;
     --remote) REMOTE_TARGET="$2"; shift 2 ;;
+    --known-hosts) SSH_KNOWN_HOSTS="$2"; shift 2 ;;
     --no-stop) NO_STOP=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     --date) OVERRIDE_DATE="$2"; shift 2 ;;
@@ -159,6 +162,12 @@ normalize_non_negative_int YEARLY_KEEP "$YEARLY_KEEP"
 detect_sha_cmd
 command -v tar >/dev/null 2>&1 || die "tar is required."
 validate_remote_target "$REMOTE_TARGET"
+if [[ -n "$REMOTE_TARGET" ]]; then
+  if [[ -z "$SSH_KNOWN_HOSTS" ]]; then
+    SSH_KNOWN_HOSTS="${HOME}/.ssh/known_hosts"
+  fi
+  [[ -f "$SSH_KNOWN_HOSTS" ]] || die "SSH known_hosts file not found for --remote: $SSH_KNOWN_HOSTS"
+fi
 
 [[ ! -L "$DATA_DIR" ]] || die "DATA_DIR must not be a symlink: $DATA_DIR"
 [[ -d "$DATA_DIR" ]] || die "Data directory not found: $DATA_DIR"
@@ -250,6 +259,15 @@ if [[ "$NO_STOP" -eq 0 ]]; then
   log "Stopping Docker Compose services (timeout=${STOP_TIMEOUT}s)..."
   STOPPED_SERVICES=1
   docker compose -f "$COMPOSE_FILE" stop --timeout "$STOP_TIMEOUT"
+
+  PS_AFTER_STOP="$(docker compose -f "$COMPOSE_FILE" ps -aq 2>/dev/null || true)"
+  if [[ -n "$PS_AFTER_STOP" ]]; then
+    while IFS=' ' read -r cname c_oom c_exit; do
+      if [[ "$c_oom" == "true" || "$c_exit" == "137" ]]; then
+        die "Container $cname did not stop cleanly (OOMKilled=$c_oom, ExitCode=$c_exit); aborting cold backup."
+      fi
+    done < <(docker inspect --format '{{.Name}} {{.State.OOMKilled}} {{.State.ExitCode}}' $PS_AFTER_STOP 2>/dev/null || true)
+  fi
 fi
 
 # 3. Optional SQLite integrity check before archiving
@@ -297,12 +315,13 @@ mv "$STAGING_DIR" "$BACKUP_DIR"
 STAGING_DIR=""
 log "Published verified backup: $BACKUP_DIR"
 
-# 8. Optional encrypted off-host transfer before daily pruning
+# 8. Optional encrypted off-host transfer with strict SSH host-key verification
 if [[ -n "$REMOTE_TARGET" ]]; then
+  SSH_OPTS=(-o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=${SSH_KNOWN_HOSTS}")
   if command -v rsync >/dev/null 2>&1; then
-    rsync -az -e ssh "$BACKUP_DIR" "$REMOTE_TARGET"
+    rsync -az -e "ssh ${SSH_OPTS[*]}" "$BACKUP_DIR" "$REMOTE_TARGET"
   elif command -v scp >/dev/null 2>&1; then
-    scp -r "$BACKUP_DIR" "$REMOTE_TARGET"
+    scp -r "${SSH_OPTS[@]}" "$BACKUP_DIR" "$REMOTE_TARGET"
   else
     die "Neither rsync nor scp is available for --remote transfer."
   fi
