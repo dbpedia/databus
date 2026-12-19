@@ -21,6 +21,9 @@ DRY_RUN=0
 OVERRIDE_DATE=""
 
 STOPPED_SERVICES=0
+STAGING_DIR=""
+LOCK_DIR=""
+LOCK_FD=""
 SHA_CMD=""
 
 usage() {
@@ -39,7 +42,7 @@ Options:
   --weekly-keep <n>      Monday backups to retain, 0=unlimited (default: 4)
   --monthly-keep <n>     1st-of-month backups to retain, 0=unlimited (default: 12)
   --yearly-keep <n>      Jan-1 backups to retain, 0=unlimited (default: 2)
-  --remote <target>      Optional remote scp/rsync destination for verified backup
+  --remote <target>      Optional SSH/scp/rsync-over-SSH destination for verified backup
   --no-stop              Skip stopping/starting Docker Compose services
   --dry-run              Print planned actions without modifying files or containers
   --date <YYYY-MM-DD>    Override UTC date (used for retention tier testing)
@@ -56,10 +59,11 @@ die() {
   exit 1
 }
 
-require_non_negative_int() {
-  local name="$1"
+normalize_non_negative_int() {
+  local var_name="$1"
   local val="$2"
-  [[ "$val" =~ ^[0-9]+$ ]] || die "$name must be a non-negative integer (got '$val')"
+  [[ "$val" =~ ^[0-9]+$ ]] || die "$var_name must be a non-negative integer (got '$val')"
+  printf -v "$var_name" '%d' "$((10#$val))"
 }
 
 detect_sha_cmd() {
@@ -72,15 +76,59 @@ detect_sha_cmd() {
   fi
 }
 
+validate_remote_target() {
+  local target="$1"
+  [[ -z "$target" ]] && return 0
+  if [[ "$target" == rsync://* || "$target" == *"::"* ]]; then
+    die "Unencrypted rsync daemon destinations are not supported for --remote; use an SSH target (e.g. user@host:/path)."
+  fi
+}
+
+acquire_compose_lock() {
+  local compose_abs
+  compose_abs="$(cd "$(dirname "$COMPOSE_FILE")" && pwd)/$(basename "$COMPOSE_FILE")"
+  local lock_key
+  lock_key="$(printf '%s' "$compose_abs" | $SHA_CMD | awk '{print $1}')"
+  local lock_base="${TMPDIR:-/tmp}/databus-backup-${lock_key}"
+
+  if command -v flock >/dev/null 2>&1; then
+    exec 9>"${lock_base}.flock"
+    flock -n 9 || die "Another cold backup is already running for $compose_abs"
+    LOCK_FD=9
+  else
+    LOCK_DIR="${lock_base}.lock"
+    mkdir "$LOCK_DIR" 2>/dev/null || die "Another cold backup is already running for $compose_abs"
+  fi
+}
+
+release_compose_lock() {
+  if [[ -n "$LOCK_FD" ]]; then
+    flock -u "$LOCK_FD" 2>/dev/null || true
+    eval "exec ${LOCK_FD}>&-" 2>/dev/null || true
+    LOCK_FD=""
+  fi
+  if [[ -n "$LOCK_DIR" && -d "$LOCK_DIR" ]]; then
+    rmdir "$LOCK_DIR" 2>/dev/null || true
+    LOCK_DIR=""
+  fi
+}
+
 cleanup() {
   local exit_code=$?
   if [[ "$STOPPED_SERVICES" -eq 1 ]]; then
     log "Restarting Docker Compose services after interruption/failure..."
     docker compose -f "$COMPOSE_FILE" start || log "WARNING: Failed to restart services; check 'docker compose ps'."
+    STOPPED_SERVICES=0
   fi
+  if [[ -n "$STAGING_DIR" && -d "$STAGING_DIR" ]]; then
+    rm -rf "$STAGING_DIR"
+  fi
+  release_compose_lock
   exit "$exit_code"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -102,14 +150,17 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-require_non_negative_int "STOP_TIMEOUT" "$STOP_TIMEOUT"
-require_non_negative_int "DAILY_KEEP" "$DAILY_KEEP"
-require_non_negative_int "WEEKLY_KEEP" "$WEEKLY_KEEP"
-require_non_negative_int "MONTHLY_KEEP" "$MONTHLY_KEEP"
-require_non_negative_int "YEARLY_KEEP" "$YEARLY_KEEP"
+normalize_non_negative_int STOP_TIMEOUT "$STOP_TIMEOUT"
+normalize_non_negative_int DAILY_KEEP "$DAILY_KEEP"
+normalize_non_negative_int WEEKLY_KEEP "$WEEKLY_KEEP"
+normalize_non_negative_int MONTHLY_KEEP "$MONTHLY_KEEP"
+normalize_non_negative_int YEARLY_KEEP "$YEARLY_KEEP"
 
 detect_sha_cmd
 command -v tar >/dev/null 2>&1 || die "tar is required."
+validate_remote_target "$REMOTE_TARGET"
+
+[[ ! -L "$DATA_DIR" ]] || die "DATA_DIR must not be a symlink: $DATA_DIR"
 [[ -d "$DATA_DIR" ]] || die "Data directory not found: $DATA_DIR"
 
 if [[ "$NO_STOP" -eq 0 ]]; then
@@ -124,68 +175,81 @@ if [[ -n "$OVERRIDE_DATE" ]]; then
   MONTH_DAY="${OVERRIDE_DATE:5:5}"
   BACKUP_STAMP="${OVERRIDE_DATE//-/}T$(date -u +%H%M%SZ)"
 else
-  DAY_OF_WEEK="$(date -u +%u)"
-  DAY_OF_MONTH="$(date -u +%d)"
-  MONTH_DAY="$(date -u +%m-%d)"
-  BACKUP_STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+  NOW_EPOCH="$(date -u +%s)"
+  DAY_OF_WEEK="$(date -u -d "@$NOW_EPOCH" +%u 2>/dev/null || date -u -r "$NOW_EPOCH" +%u)"
+  DAY_OF_MONTH="$(date -u -d "@$NOW_EPOCH" +%d 2>/dev/null || date -u -r "$NOW_EPOCH" +%d)"
+  MONTH_DAY="$(date -u -d "@$NOW_EPOCH" +%m-%d 2>/dev/null || date -u -r "$NOW_EPOCH" +%m-%d)"
+  BACKUP_STAMP="$(date -u -d "@$NOW_EPOCH" +%Y%m%dT%H%M%SZ 2>/dev/null || date -u -r "$NOW_EPOCH" +%Y%m%dT%H%M%SZ)"
 fi
 
 DAILY_DIR="$BACKUP_ROOT/daily"
 WEEKLY_DIR="$BACKUP_ROOT/weekly"
 MONTHLY_DIR="$BACKUP_ROOT/monthly"
 YEARLY_DIR="$BACKUP_ROOT/yearly"
-BACKUP_NAME="databus-${BACKUP_STAMP}"
-BACKUP_DIR="$DAILY_DIR/$BACKUP_NAME"
 
 if [[ "$DRY_RUN" -eq 1 ]]; then
-  log "DRY RUN: would create backup at $BACKUP_DIR"
+  log "DRY RUN: would create backup under $DAILY_DIR/databus-${BACKUP_STAMP}-<id>"
   log "DRY RUN: data_dir=$DATA_DIR compose_file=$COMPOSE_FILE env_file=$ENV_FILE no_stop=$NO_STOP"
   log "DRY RUN: retention daily=$DAILY_KEEP weekly=$WEEKLY_KEEP monthly=$MONTHLY_KEEP yearly=$YEARLY_KEEP"
-  [[ "$DAY_OF_WEEK" -eq 1 ]] && log "DRY RUN: Monday detected -> would promote to $WEEKLY_DIR/$BACKUP_NAME"
-  [[ "$DAY_OF_MONTH" == "01" ]] && log "DRY RUN: 1st of month detected -> would promote to $MONTHLY_DIR/$BACKUP_NAME"
-  [[ "$MONTH_DAY" == "01-01" ]] && log "DRY RUN: Jan 1 detected -> would promote to $YEARLY_DIR/$BACKUP_NAME"
+  [[ "$DAY_OF_WEEK" -eq 1 ]] && log "DRY RUN: Monday detected -> would promote to $WEEKLY_DIR"
+  [[ "$DAY_OF_MONTH" == "01" ]] && log "DRY RUN: 1st of month detected -> would promote to $MONTHLY_DIR"
+  [[ "$MONTH_DAY" == "01-01" ]] && log "DRY RUN: Jan 1 detected -> would promote to $YEARLY_DIR"
   exit 0
 fi
 
 mkdir -p "$DAILY_DIR" "$WEEKLY_DIR" "$MONTHLY_DIR" "$YEARLY_DIR"
-mkdir -p "$BACKUP_DIR"
-BACKUP_DIR="$(cd "$BACKUP_DIR" && pwd)"
-log "Backup directory: $BACKUP_DIR"
+STAGING_DIR="$(mktemp -d "$DAILY_DIR/.staging-${BACKUP_STAMP}-XXXXXXXX")"
+STAGING_DIR="$(cd "$STAGING_DIR" && pwd)"
+UNIQUE_SUFFIX="${STAGING_DIR##*-}"
+BACKUP_NAME="databus-${BACKUP_STAMP}-${UNIQUE_SUFFIX}"
+BACKUP_DIR="$(cd "$DAILY_DIR" && pwd)/$BACKUP_NAME"
+log "Staging backup in $STAGING_DIR"
 
-# 1. Preserve configuration and software metadata
-CONFIG_ITEMS=()
-[[ -f "$ENV_FILE" ]] && CONFIG_ITEMS+=("$ENV_FILE")
-[[ -f "$COMPOSE_FILE" ]] && CONFIG_ITEMS+=("$COMPOSE_FILE")
-if [[ ${#CONFIG_ITEMS[@]} -gt 0 ]]; then
-  tar -czf "$BACKUP_DIR/databus-config.tar.gz" "${CONFIG_ITEMS[@]}"
-  tar -tzf "$BACKUP_DIR/databus-config.tar.gz" >/dev/null
-  log "Archived configuration files (${CONFIG_ITEMS[*]})."
+# 1. Preserve configuration using documented archive member names (.env, docker-compose.yml)
+if [[ -f "$ENV_FILE" || -f "$COMPOSE_FILE" ]]; then
+  CFG_STAGE="$STAGING_DIR/.cfg-stage"
+  mkdir -p "$CFG_STAGE"
+  CFG_MEMBERS=()
+  if [[ -f "$ENV_FILE" ]]; then
+    cp "$ENV_FILE" "$CFG_STAGE/.env"
+    CFG_MEMBERS+=(".env")
+  fi
+  if [[ -f "$COMPOSE_FILE" ]]; then
+    cp "$COMPOSE_FILE" "$CFG_STAGE/docker-compose.yml"
+    CFG_MEMBERS+=("docker-compose.yml")
+  fi
+  tar -czf "$STAGING_DIR/databus-config.tar.gz" -C "$CFG_STAGE" "${CFG_MEMBERS[@]}"
+  rm -rf "$CFG_STAGE"
+  tar -tzf "$STAGING_DIR/databus-config.tar.gz" >/dev/null
+  log "Archived configuration files (${CFG_MEMBERS[*]})."
 fi
 
 if command -v git >/dev/null 2>&1 && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  git rev-parse HEAD > "$BACKUP_DIR/git-commit.txt" || true
-  git status --short > "$BACKUP_DIR/git-status.txt" || true
+  git rev-parse HEAD > "$STAGING_DIR/git-commit.txt" || true
+  git status --short > "$STAGING_DIR/git-status.txt" || true
 fi
 
 if [[ "$NO_STOP" -eq 0 ]]; then
-  docker compose -f "$COMPOSE_FILE" config > "$BACKUP_DIR/compose-effective.yml" 2>/dev/null || true
-  docker compose version > "$BACKUP_DIR/compose-version.txt" 2>/dev/null || true
-  docker compose -f "$COMPOSE_FILE" images > "$BACKUP_DIR/images.txt" 2>/dev/null || true
+  acquire_compose_lock
+
+  docker compose -f "$COMPOSE_FILE" config > "$STAGING_DIR/compose-effective.yml" 2>/dev/null || true
+  docker compose version > "$STAGING_DIR/compose-version.txt" 2>/dev/null || true
+  docker compose -f "$COMPOSE_FILE" images > "$STAGING_DIR/images.txt" 2>/dev/null || true
   PS_IDS="$(docker compose -f "$COMPOSE_FILE" ps -aq 2>/dev/null || true)"
   if [[ -n "$PS_IDS" ]]; then
     # shellcheck disable=SC2086
-    docker inspect --format '{{.Name}} {{.Config.Image}} {{.Image}}' $PS_IDS > "$BACKUP_DIR/container-images.txt" 2>/dev/null || true
+    docker inspect --format '{{.Name}} {{.Config.Image}} {{.Image}}' $PS_IDS > "$STAGING_DIR/container-images.txt" 2>/dev/null || true
   fi
   IMG_IDS="$(docker compose -f "$COMPOSE_FILE" images -q 2>/dev/null | sort -u || true)"
   if [[ -n "$IMG_IDS" ]]; then
     # shellcheck disable=SC2086
-    docker image inspect --format '{{.Id}} {{json .RepoDigests}} {{.Os}}/{{.Architecture}}' $IMG_IDS > "$BACKUP_DIR/image-details.txt" 2>/dev/null || true
+    docker image inspect --format '{{.Id}} {{json .RepoDigests}} {{.Os}}/{{.Architecture}}' $IMG_IDS > "$STAGING_DIR/image-details.txt" 2>/dev/null || true
   fi
 
-  # 2. Stop services cleanly before archiving persistent data
+  # 2. Arm restart recovery before stopping services cleanly
   log "Stopping Docker Compose services (timeout=${STOP_TIMEOUT}s)..."
-  docker compose -f "$COMPOSE_FILE" stop --timeout "$STOP_TIMEOUT"
   STOPPED_SERVICES=1
+  docker compose -f "$COMPOSE_FILE" stop --timeout "$STOP_TIMEOUT"
 fi
 
 # 3. Optional SQLite integrity check before archiving
@@ -195,39 +259,67 @@ if command -v sqlite3 >/dev/null 2>&1 && [[ -f "$DATA_DIR/sqlite/users.db" ]]; t
   log "Verified SQLite user database integrity."
 fi
 
-# 4. Archive persistent data and verify archive readability
+# 4. Archive persistent data under data/ member prefix and verify archive readability
 log "Archiving persistent data from $DATA_DIR..."
-tar -czf "$BACKUP_DIR/databus-data.tar.gz" "$DATA_DIR"
-tar -tzf "$BACKUP_DIR/databus-data.tar.gz" >/dev/null
+DATA_PARENT="$(cd "$(dirname "$DATA_DIR")" && pwd)"
+DATA_BASE="$(basename "$DATA_DIR")"
+if [[ "$DATA_BASE" == "data" ]]; then
+  tar -czf "$STAGING_DIR/databus-data.tar.gz" -C "$DATA_PARENT" "data"
+elif tar --version 2>/dev/null | grep -q "GNU tar"; then
+  tar -czf "$STAGING_DIR/databus-data.tar.gz" -C "$DATA_PARENT" --transform="s|^${DATA_BASE}|data|" "$DATA_BASE"
+else
+  tar -czf "$STAGING_DIR/databus-data.tar.gz" -C "$DATA_PARENT" "$DATA_BASE"
+fi
+tar -tzf "$STAGING_DIR/databus-data.tar.gz" >/dev/null
 log "Verified databus-data.tar.gz archive."
 
-# 5. Restart services as soon as archiving is complete
+# 5. Restart services and release Compose lock before checksums/promotion
 if [[ "$STOPPED_SERVICES" -eq 1 ]]; then
   log "Restarting Docker Compose services..."
   docker compose -f "$COMPOSE_FILE" start
   STOPPED_SERVICES=0
 fi
+release_compose_lock
 
 # 6. Generate and verify SHA-256 checksums
 (
-  cd "$BACKUP_DIR"
-  find . -maxdepth 1 -type f ! -name 'SHA256SUMS*' -printf '%f\n' 2>/dev/null \
-    | sort | xargs -r $SHA_CMD > SHA256SUMS.tmp || {
-      # Fallback for BSD/macOS find without -printf
-      for f in ./*; do
-        [[ -f "$f" && "$(basename "$f")" != SHA256SUMS* ]] && $SHA_CMD "$(basename "$f")"
-      done > SHA256SUMS.tmp
-    }
+  cd "$STAGING_DIR"
+  for f in ./*; do
+    [[ -f "$f" && "$(basename "$f")" != SHA256SUMS* ]] && $SHA_CMD "$(basename "$f")"
+  done > SHA256SUMS.tmp
   mv SHA256SUMS.tmp SHA256SUMS
   $SHA_CMD -c SHA256SUMS >/dev/null
 )
 log "Generated and verified SHA256SUMS."
 
-# 7. Rolling backup promotion & pruning
+# 7. Atomically publish verified backup so failed runs never consume retention slots
+mv "$STAGING_DIR" "$BACKUP_DIR"
+STAGING_DIR=""
+log "Published verified backup: $BACKUP_DIR"
+
+# 8. Optional encrypted off-host transfer before daily pruning
+if [[ -n "$REMOTE_TARGET" ]]; then
+  if command -v rsync >/dev/null 2>&1; then
+    rsync -az -e ssh "$BACKUP_DIR" "$REMOTE_TARGET"
+  elif command -v scp >/dev/null 2>&1; then
+    scp -r "$BACKUP_DIR" "$REMOTE_TARGET"
+  else
+    die "Neither rsync nor scp is available for --remote transfer."
+  fi
+  log "Transferred backup to $REMOTE_TARGET."
+fi
+
+# 9. Rolling backup promotion & pruning
 promote_tier() {
   local tier_dir="$1"
   local dst="$tier_dir/$BACKUP_NAME"
-  cp -al "$BACKUP_DIR" "$dst" 2>/dev/null || cp -a "$BACKUP_DIR" "$dst"
+  local tmp_dst="$tier_dir/.tmp-$BACKUP_NAME"
+  rm -rf "$tmp_dst"
+  if ! cp -al "$BACKUP_DIR" "$tmp_dst" 2>/dev/null; then
+    rm -rf "$tmp_dst"
+    cp -a "$BACKUP_DIR" "$tmp_dst"
+  fi
+  mv "$tmp_dst" "$dst"
   log "Promoted backup to $dst"
 }
 
@@ -259,17 +351,5 @@ prune_tier "$DAILY_DIR" "$DAILY_KEEP"
 prune_tier "$WEEKLY_DIR" "$WEEKLY_KEEP"
 prune_tier "$MONTHLY_DIR" "$MONTHLY_KEEP"
 prune_tier "$YEARLY_DIR" "$YEARLY_KEEP"
-
-# 8. Optional off-host transfer
-if [[ -n "$REMOTE_TARGET" ]]; then
-  if command -v rsync >/dev/null 2>&1; then
-    rsync -az "$BACKUP_DIR" "$REMOTE_TARGET"
-  elif command -v scp >/dev/null 2>&1; then
-    scp -r "$BACKUP_DIR" "$REMOTE_TARGET"
-  else
-    die "Neither rsync nor scp is available for --remote transfer."
-  fi
-  log "Transferred backup to $REMOTE_TARGET."
-fi
 
 log "Backup completed successfully: $BACKUP_DIR"

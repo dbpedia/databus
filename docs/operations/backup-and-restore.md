@@ -307,7 +307,7 @@ For regularly operated Databus instances, establish an operational backup policy
   # Dry run from the repository root
   ./backup.sh --dry-run
 
-  # Example daily cron entry (02:30 UTC, retaining 7 daily, 4 weekly, 12 monthly, 2 yearly)
+  # Example daily cron entry (02:30 in the cron daemon's local timezone unless configured for UTC)
   30 2 * * * cd /path/to/databus && ./backup.sh --backup-dir /var/backups/databus >> /var/log/databus-backup.log 2>&1
   ```
 
