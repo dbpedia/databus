@@ -301,7 +301,15 @@ For regularly operated Databus instances, establish an operational backup policy
 - **Monitoring:** Record backup success or failure, verify checksums, and alert the responsible operators when backups fail or become overdue.
 - **Restore testing:** Test recovery regularly, including on an independent host, and after significant changes to the deployment or backup procedure.
 - **Recovery objectives:** Define the acceptable recovery time (recovery time objective, RTO), document responsibilities, and measure recovery duration during tests.
-- **Automation:** Automate backup and verification when a safe, tested implementation is available. The repository's existing [`backup.sh`](../../backup.sh) must be reviewed before operational use; it references `/devenv/data` and a placeholder destination and was not used in the verified recovery test.
+- **Automation:** Use [`backup.sh`](../../backup.sh) from the repository root to automate the cold-backup procedure above with archive/checksum verification and rolling retention (`daily`, `weekly` on Mondays, `monthly` on the 1st, `yearly` on Jan 1). Test with `--dry-run` first and schedule via `cron` or a `systemd` timer:
+
+  ```bash
+  # Dry run from the repository root
+  ./backup.sh --dry-run
+
+  # Example daily cron entry (02:30 UTC, retaining 7 daily, 4 weekly, 12 monthly, 2 yearly)
+  30 2 * * * cd /path/to/databus && ./backup.sh --backup-dir /var/backups/databus >> /var/log/databus-backup.log 2>&1
+  ```
 
 Online backups, automated production backup and restore, and cross-version recovery require separate implementation and validation. This guide does not establish a production backup schedule or certify a production disaster-recovery solution.
 
@@ -324,5 +332,5 @@ Both successful tests establish evidence for the original core procedure. The ad
 ## Related files
 
 - [`docker-compose.yml`](../../docker-compose.yml) — service definitions and storage mappings.
-- [`backup.sh`](../../backup.sh) — existing backup script, pending operational review.
+- [`backup.sh`](../../backup.sh) — automated cold-backup script with archive/checksum verification and rolling retention.
 
