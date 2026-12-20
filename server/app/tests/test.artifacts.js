@@ -8,6 +8,7 @@ const TestHarness = require('./utils/test-harness');
 const UriUtils = require('../common/utils/uri-utils');
 const DatabusUris = require('../../../public/js/utils/databus-uris');
 const test_account = require('./templates/test-account.json');
+const master_account = require('./templates/master-account.json');
 
 const test = suite('artifact-crud');
 
@@ -37,6 +38,20 @@ test('CREATE: artifact can be created', async () => {
 });
 
 test('READ: artifact exists after creation', async () => {
+  await TestHarness.assertStatus(TestHarness.getOptions(artifactUri()), 200);
+});
+
+test('WRITE: other authenticated user cannot overwrite or delete foreign artifact', async () => {
+  await TestHarness.assertStatus({
+    ...TestHarness.putOptions(artifactUri(), TestHarness.loadTemplate('artifact.json')),
+    headers: { 'x-api-key': master_account.APIKEY },
+  }, 403);
+
+  await TestHarness.assertStatus({
+    ...TestHarness.deleteOptions(artifactUri()),
+    headers: { 'x-api-key': master_account.APIKEY },
+  }, 403);
+
   await TestHarness.assertStatus(TestHarness.getOptions(artifactUri()), 200);
 });
 
