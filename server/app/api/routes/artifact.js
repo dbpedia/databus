@@ -14,7 +14,7 @@ const sparql = require("../../common/queries/sparql");
 
 module.exports = function (router, protector) {
 
-  router.put('/:account/:group/:artifact', protector.protect(true), async function (req, res, next) {
+  router.put('/:account/:group/:artifact', protector.protectAccount(true), async function (req, res, next) {
 
     try {
       var artifactUri = UriUtils.createResourceUri([
@@ -43,7 +43,7 @@ module.exports = function (router, protector) {
     getLinkedData(req, res, next, resourceUri, template);
   });
 
-  router.delete('/:account/:group/:artifact', protector.protect(true), async function (req, res, next) {
+  router.delete('/:account/:group/:artifact', protector.protectAccount(true), async function (req, res, next) {
 
     var artifactUri = UriUtils.createResourceUri([
       req.params.account,
