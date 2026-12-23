@@ -56,4 +56,15 @@ test('decodeJwtPayload returns null for malformed tokens', () => {
   assert.is(ServerUtils.decodeJwtPayload(`a.${Buffer.from('"str"').toString('base64url')}.c`), null);
 });
 
+test('group and artifact names must consist only of allowed characters', () => {
+  for (const validate of [DatabusUtils.isValidGroupName, DatabusUtils.isValidArtifactName]) {
+    assert.ok(validate.call(DatabusUtils, 'my-group_1.0'));
+    assert.not.ok(validate.call(DatabusUtils, 'my group'));
+    assert.not.ok(validate.call(DatabusUtils, 'my/group'));
+    assert.not.ok(validate.call(DatabusUtils, 'bad!name'));
+    assert.not.ok(validate.call(DatabusUtils, 'ab'));
+    assert.not.ok(validate.call(DatabusUtils, undefined));
+  }
+});
+
 test.run();
