@@ -1,0 +1,29 @@
+PREFIX databus: <https://dataid.dbpedia.org/databus#>
+PREFIX dct: <http://purl.org/dc/terms/>
+SELECT DISTINCT ?uri ?latestVersion ?latestVersionTitle ?latestVersionAbstract
+  ?latestVersionDescription ?latestVersionDate ?latestVersionLicense ?latestVersionAttribution WHERE {
+  {
+    SELECT ?uri (MAX(?version) AS ?latestVersion) WHERE {
+      {
+        SELECT DISTINCT ?uri WHERE {
+          GRAPH ?membership {
+            ?uri a databus:Artifact; databus:group <%GROUP_URI%> .
+          }
+        }
+      }
+      GRAPH ?versionGraph {
+        ?dataset databus:artifact ?uri; dct:hasVersion ?version .
+      }
+    } GROUP BY ?uri
+  }
+  GRAPH ?g {
+    ?dataset databus:artifact ?uri;
+      dct:hasVersion ?latestVersion;
+      dct:title ?latestVersionTitle;
+      dct:abstract ?latestVersionAbstract;
+      dct:description ?latestVersionDescription;
+      dct:issued ?latestVersionDate;
+      dct:license ?latestVersionLicense .
+    OPTIONAL { ?dataset databus:attribution ?latestVersionAttribution . }
+  }
+}

@@ -247,35 +247,38 @@ instance.getVersionsByArtifact = async function (artifactUri) {
  * Gets the list of artifacts in a group
  */
 instance.getArtifactsByGroup = async function (account, group) {
-  // Get a sanitized account uri
-  let groupUri = UriUtils.createResourceUri([account, group]);
-  
-  if (groupUri == null) {
-    return null; // TODO throw error?
+  const groupUri = UriUtils.createResourceUri([account, group]);
+  const queryOptions = { GROUP_URI: groupUri };
+  const metadataQuery = exec.formatQuery(require('../sparql/get-artifacts-by-group.sparql'), queryOptions);
+  const versionsQuery = exec.formatQuery(require('../sparql/get-latest-versions-by-group.sparql'), queryOptions);
+  const [metadata, versions] = await Promise.all([
+    exec.executeSelect(metadataQuery),
+    exec.executeSelect(versionsQuery),
+  ]);
+
+  if (metadata === null || versions === null) {
+    throw new Error('Failed to load group artifacts');
   }
 
-  // Create the query and insert the account uri
-  let queryOptions = { GROUP_URI: groupUri };
-  // Load the query from file, replace placeholder with groupUri
-  let query = exec.formatQuery(require('../sparql/get-artifacts-by-group.sparql'), queryOptions);
-
-  let bindings = await exec.executeSelect(query);
-
-  // No bindings, return null
-  if (bindings == null) {
-    return null;
+  const artifacts = new Map();
+  for (const artifact of metadata) {
+    if (!artifacts.has(artifact.uri)) {
+      artifact.name = UriUtils.uriToName(artifact.uri);
+      artifact.groupName = null;
+      artifacts.set(artifact.uri, artifact);
+    }
   }
 
-  var result = await Promise.all(bindings.map(b => instance.getArtifactByUri(b.artifact)));
-
-  for (let artifact of result) {
-    artifact.name = UriUtils.uriToName(artifact.uri);
-    artifact.groupName = UriUtils.uriToName(artifact.group);
+  for (const version of versions) {
+    const artifact = artifacts.get(version.uri);
+    if (artifact && artifact.latestVersion === undefined) {
+      Object.assign(artifact, version);
+      artifact.group = UriUtils.navigateUp(artifact.uri);
+      artifact.groupName = UriUtils.uriToName(artifact.group);
+    }
   }
 
-
-  // Return the result!
-  return result;
+  return Array.from(artifacts.values());
 }
 
 
