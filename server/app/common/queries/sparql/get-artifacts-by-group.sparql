@@ -1,15 +1,18 @@
 PREFIX databus: <https://dataid.dbpedia.org/databus#>
 PREFIX dct: <http://purl.org/dc/terms/>
-PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
-PREFIX foaf: <http://xmlns.com/foaf/0.1/>
-PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-
-
-SELECT DISTINCT ?artifact WHERE 
-{
+SELECT DISTINCT ?uri ?title ?abstract ?description WHERE {
+  {
+    SELECT DISTINCT ?uri WHERE {
+      GRAPH ?membership {
+        ?uri a databus:Artifact; databus:group <%GROUP_URI%> .
+      }
+    }
+  }
   GRAPH ?g {
-    ?artifact a databus:Artifact .
-    ?artifact databus:group <%GROUP_URI%> .
+    ?uri a databus:Artifact .
+    OPTIONAL { ?uri dct:title ?title . }
+    OPTIONAL { ?uri dct:abstract ?abstract . }
+    OPTIONAL { ?uri dct:description ?description . }
   }
 }
-  
+ORDER BY ?uri

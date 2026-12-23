@@ -180,7 +180,7 @@
             </div>
           </div>
 
-          <div ng-if="group.hasArtifacts">
+          <div ng-if="group.hasArtifacts" ng-init="artifactList = { pageSize: 100, pages: 1 }">
 
 
             <div class="field is-grouped" style="margin-bottom: 1em;">
@@ -189,12 +189,19 @@
             </div>
 
 
-            <div ng-if="dataSearchInput.length == 0" class="dataset-name" ng-repeat="result in artifacts">
-              <div style="display: flex; align-items: center; margin-bottom: 1em;">
-                <entity-card style="flex: 1;" label="result.title" type="'Artifact'" uri="result.uri"
-                  desc="result.abstract">
-                </entity-card>
+            <div ng-if="dataSearchInput.length == 0">
+              <div class="dataset-name"
+                ng-repeat="result in artifacts | limitTo:(artifactList.pageSize * artifactList.pages) track by result.uri">
+                <div style="display: flex; align-items: center; margin-bottom: 1em;">
+                  <entity-card style="flex: 1;" label="result.title" type="'Artifact'" uri="result.uri"
+                    desc="result.abstract">
+                  </entity-card>
+                </div>
               </div>
+              <button type="button" class="button" ng-if="artifacts.length > artifactList.pageSize * artifactList.pages"
+                ng-click="artifactList.pages = artifactList.pages + 1">
+                Load more artifacts
+              </button>
             </div>
 
           </div>
