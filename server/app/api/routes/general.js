@@ -10,6 +10,7 @@ const ArtifactWriter = require('../lib/artifact-writer');
 const CollectionWriter = require('../lib/collection-writer');
 const VersionWriter = require('../lib/version-writer');
 const ApiError = require('../../common/utils/api-error');
+const buildLookupSearchUrl = require('../../common/utils/lookup-search-url');
 var SparqlParser = require('sparqljs').Parser;
 
 const ALLOWED_QUERY_TYPES = [
@@ -211,16 +212,7 @@ module.exports = function (router, protector, webdav) {
   }
 
   router.get('/api/search', cors(), function (req, res, next) {
-
-    var queryString = '';
-    var first = true;
-
-    for (var param in req.query) {
-      queryString += `${first ? '?' : '&'}${param}=${req.query[param]}`;
-      first = false;
-    }
-
-    var search = `${process.env.LOOKUP_BASE_URL}/api/search${queryString}`;
+    var search = buildLookupSearchUrl(process.env.LOOKUP_BASE_URL, req.query);
 
     http.get(search, function (response) {
       response.setEncoding('utf8');
