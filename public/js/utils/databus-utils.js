@@ -106,12 +106,12 @@ class DatabusUtils {
   }
 
   static isValidGroupName(name) {
-    var labelRegex = /[a-zA-Z0-9_\-\.]{3,50}$/;
+    var labelRegex = /^[a-zA-Z0-9_\-\.]{3,50}$/;
     return this.checkField(name, labelRegex, 3, 50);
   }
 
   static isValidArtifactName(name) {
-    var labelRegex = /[a-zA-Z0-9_\-\.]{3,50}$/;
+    var labelRegex = /^[a-zA-Z0-9_\-\.]{3,50}$/;
     return this.checkField(name, labelRegex, 3, 50);
   }
 
