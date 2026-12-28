@@ -1,4 +1,5 @@
 var http = require('http');
+const express = require('express');
 const axios = require('axios');
 const jsonld = require('jsonld');
 var cors = require('cors');
@@ -51,10 +52,14 @@ module.exports = function (router, protector, webdav) {
     proxySparql(res, { method: 'GET', url: url });
   });
 
-  router.post('/sparql', cors(), async function (req, res) {
+  router.post('/sparql', cors(), express.text({ type: 'application/sparql-query' }), async function (req, res) {
 
+    var query = typeof req.body === 'string' ? req.body : req.body?.query;
 
-    var query = req.body.query;
+    if (typeof query !== 'string' || query.trim() === '') {
+      res.status(400).send('Missing SPARQL query.');
+      return;
+    }
 
     var sparqlEndpoint = `${process.env.DATABUS_DATABASE_URL}/sparql`;
     var accept = req.headers['accept']
