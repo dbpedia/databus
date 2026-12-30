@@ -19,6 +19,25 @@ const ALLOWED_QUERY_TYPES = [
 const MSG_NO_GRAPH_FOUND = `No processable graphs found in the input. Your input has to contain at least one graph of either type databus:Group, databus:Artifact or databus:Version.`
 
 /**
+ * Rejects SPARQL queries that are not read-only operations.
+ * Parse errors are left for the SPARQL endpoint to report.
+ */
+function rejectDisallowedSparqlQuery(query, res) {
+  try {
+    const parser = new SparqlParser({ skipValidation: true });
+    const parsedQuery = parser.parse(query);
+
+    if (!ALLOWED_QUERY_TYPES.includes(parsedQuery.queryType)) {
+      res.status(403).send("FORBIDDEN: SPARQL updates are disabled. Please use the API for write operations.");
+      return true;
+    }
+  } catch (err) {
+    // Do nothing and let the SPARQL endpoint handle error reporting
+  }
+  return false;
+}
+
+/**
  * Streams the answer of the SPARQL endpoint to the client with its status and content type.
  * Errors of the endpoint itself (4xx/5xx) are passed through as they are.
  */
@@ -46,6 +65,9 @@ module.exports = function (router, protector, webdav) {
       return;
     }
 
+    if (rejectDisallowedSparqlQuery(query, res)) {
+      return;
+    }
 
     var url = `${process.env.DATABUS_DATABASE_URL}${req.originalUrl.replace('/system', '')}`;
     proxySparql(res, { method: 'GET', url: url });
@@ -59,20 +81,10 @@ module.exports = function (router, protector, webdav) {
     var sparqlEndpoint = `${process.env.DATABUS_DATABASE_URL}/sparql`;
     var accept = req.headers['accept']
 
-    try {
-      var parser = new SparqlParser({ skipValidation: true });
-      var parsedQuery = parser.parse(query);
-
-      if(!ALLOWED_QUERY_TYPES.includes(parsedQuery.queryType)) {
-        res.status(403).send("FORBIDDEN: SPARQL updates are disabled. Please use the API for write operations.");
-        return;
-      }
-
+    if (rejectDisallowedSparqlQuery(query, res)) {
+      return;
     }
-    catch(err) {
-      // Do nothing and let the virtuoso endpoint handle error reporting
-    }
-    
+
 
     if (accept == undefined) {
       accept = 'application/json';
