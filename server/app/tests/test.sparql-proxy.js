@@ -31,6 +31,16 @@ test('POST /sparql passes status, content type and body through', async () => {
   assert.type(JSON.parse(res.body).boolean, 'boolean');
 });
 
+test('GET /sparql rejects updates (403)', async () => {
+  const res = await rp({
+    method: 'GET',
+    uri: `${endpoint()}?query=${encodeURIComponent('INSERT DATA { <urn:a> <urn:b> <urn:c> }')}`,
+    resolveWithFullResponse: true,
+    simple: false,
+  });
+  assert.is(res.statusCode, 403);
+});
+
 test('POST /sparql rejects updates (403)', async () => {
   const res = await rp({
     method: 'POST',
