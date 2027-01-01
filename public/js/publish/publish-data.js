@@ -193,7 +193,7 @@ class PublishData {
 
 
     for (var f in this.version.files) {
-      if (file.url == this.version.files[f].url) {
+      if (file.url === this.version.files[f].uri) {
         return;
       }
     }
