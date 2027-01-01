@@ -386,7 +386,7 @@ class VersionHandler extends EntityHandler {
 
     // Check if already added
     for (var f in this.files) {
-      if (file.url == this.files[f].url) {
+      if (file.url === this.files[f].uri) {
         return;
       }
     }
