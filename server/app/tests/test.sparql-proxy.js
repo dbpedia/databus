@@ -52,4 +52,22 @@ test('GET /sparql rejects updates (403)', async () => {
   assert.is(res.statusCode, 403);
 });
 
+test('GET /sparql fails closed on unparseable queries (400) and /system parameter tricks (403)', async () => {
+  const pragmaRes = await rp({
+    method: 'GET',
+    uri: `${endpoint()}?query=${encodeURIComponent('DEFINE sql:log-enable 2 INSERT DATA { <urn:a> <urn:b> <urn:c> }')}`,
+    resolveWithFullResponse: true,
+    simple: false,
+  });
+  assert.is(pragmaRes.statusCode, 400);
+
+  const trickRes = await rp({
+    method: 'GET',
+    uri: `${endpoint()}?query=${encodeURIComponent(ASK)}&up/systemdate=${encodeURIComponent('INSERT DATA { <urn:a> <urn:b> <urn:c> }')}`,
+    resolveWithFullResponse: true,
+    simple: false,
+  });
+  assert.is(trickRes.statusCode, 403);
+});
+
 test.run();
