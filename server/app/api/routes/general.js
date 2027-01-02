@@ -16,6 +16,26 @@ const ALLOWED_QUERY_TYPES = [
   "SELECT", "ASK", "DESCRIBE", "CONSTRUCT"
 ]
 
+const MSG_SPARQL_UPDATES_DISABLED = "FORBIDDEN: SPARQL updates are disabled. Please use the API for write operations.";
+
+/**
+ * Returns false when a SPARQL query parses as a non-read operation (e.g. INSERT/DELETE).
+ * Unparseable queries return true so the backend SPARQL endpoint handles syntax errors.
+ */
+function isAllowedSparqlQuery(query) {
+  if (typeof query !== 'string') {
+    return false;
+  }
+
+  try {
+    var parser = new SparqlParser({ skipValidation: true });
+    var parsedQuery = parser.parse(query);
+    return ALLOWED_QUERY_TYPES.includes(parsedQuery.queryType);
+  } catch (err) {
+    return true;
+  }
+}
+
 const MSG_NO_GRAPH_FOUND = `No processable graphs found in the input. Your input has to contain at least one graph of either type databus:Group, databus:Artifact or databus:Version.`
 
 /**
@@ -39,13 +59,23 @@ module.exports = function (router, protector, webdav) {
 
   router.get('/sparql', cors(), function (req, res, next) {
 
+    if (req.query.update != undefined) {
+      res.status(403).send(MSG_SPARQL_UPDATES_DISABLED);
+      return;
+    }
+
     var query = req.query.query;
 
-    if(query == undefined || query == "") {
+    if (query == undefined || query == "") {
       next('route');
       return;
     }
 
+    const queries = Array.isArray(query) ? query : [query];
+    if (queries.some((q) => !isAllowedSparqlQuery(q))) {
+      res.status(403).send(MSG_SPARQL_UPDATES_DISABLED);
+      return;
+    }
 
     var url = `${process.env.DATABUS_DATABASE_URL}${req.originalUrl.replace('/system', '')}`;
     proxySparql(res, { method: 'GET', url: url });
@@ -59,18 +89,9 @@ module.exports = function (router, protector, webdav) {
     var sparqlEndpoint = `${process.env.DATABUS_DATABASE_URL}/sparql`;
     var accept = req.headers['accept']
 
-    try {
-      var parser = new SparqlParser({ skipValidation: true });
-      var parsedQuery = parser.parse(query);
-
-      if(!ALLOWED_QUERY_TYPES.includes(parsedQuery.queryType)) {
-        res.status(403).send("FORBIDDEN: SPARQL updates are disabled. Please use the API for write operations.");
-        return;
-      }
-
-    }
-    catch(err) {
-      // Do nothing and let the virtuoso endpoint handle error reporting
+    if (!isAllowedSparqlQuery(query)) {
+      res.status(403).send(MSG_SPARQL_UPDATES_DISABLED);
+      return;
     }
     
 
