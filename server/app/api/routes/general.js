@@ -16,6 +16,29 @@ const ALLOWED_QUERY_TYPES = [
   "SELECT", "ASK", "DESCRIBE", "CONSTRUCT"
 ]
 
+const MSG_SPARQL_UPDATES_DISABLED = "FORBIDDEN: SPARQL updates are disabled. Please use the API for write operations.";
+
+/**
+ * Validates a SPARQL query string. Returns null when allowed, or { status, message }
+ * when rejected (403 for non-read operations, 400 for unparseable queries — fail closed).
+ */
+function validateSparqlQuery(query) {
+  if (typeof query !== 'string' || query.trim() === '') {
+    return { status: 400, message: 'Missing or invalid SPARQL query.' };
+  }
+
+  try {
+    var parser = new SparqlParser({ skipValidation: true });
+    var parsedQuery = parser.parse(query);
+    if (!ALLOWED_QUERY_TYPES.includes(parsedQuery.queryType)) {
+      return { status: 403, message: MSG_SPARQL_UPDATES_DISABLED };
+    }
+    return null;
+  } catch (err) {
+    return { status: 400, message: `Invalid SPARQL query: ${err.message}` };
+  }
+}
+
 const MSG_NO_GRAPH_FOUND = `No processable graphs found in the input. Your input has to contain at least one graph of either type databus:Group, databus:Artifact or databus:Version.`
 
 /**
@@ -39,15 +62,29 @@ module.exports = function (router, protector, webdav) {
 
   router.get('/sparql', cors(), function (req, res, next) {
 
-    var query = req.query.query;
+    const forwardedPath = req.originalUrl.replace('/system', '');
+    const params = new URL(forwardedPath, 'http://localhost').searchParams;
 
-    if(query == undefined || query == "") {
+    if (params.has('update')) {
+      res.status(403).send(MSG_SPARQL_UPDATES_DISABLED);
+      return;
+    }
+
+    const queries = params.getAll('query');
+    if (queries.length === 0 || queries.every((q) => q === '')) {
       next('route');
       return;
     }
 
+    for (const q of queries) {
+      const error = validateSparqlQuery(q);
+      if (error) {
+        res.status(error.status).send(error.message);
+        return;
+      }
+    }
 
-    var url = `${process.env.DATABUS_DATABASE_URL}${req.originalUrl.replace('/system', '')}`;
+    var url = `${process.env.DATABUS_DATABASE_URL}${forwardedPath}`;
     proxySparql(res, { method: 'GET', url: url });
   });
 
@@ -59,18 +96,10 @@ module.exports = function (router, protector, webdav) {
     var sparqlEndpoint = `${process.env.DATABUS_DATABASE_URL}/sparql`;
     var accept = req.headers['accept']
 
-    try {
-      var parser = new SparqlParser({ skipValidation: true });
-      var parsedQuery = parser.parse(query);
-
-      if(!ALLOWED_QUERY_TYPES.includes(parsedQuery.queryType)) {
-        res.status(403).send("FORBIDDEN: SPARQL updates are disabled. Please use the API for write operations.");
-        return;
-      }
-
-    }
-    catch(err) {
-      // Do nothing and let the virtuoso endpoint handle error reporting
+    const error = validateSparqlQuery(query);
+    if (error) {
+      res.status(error.status).send(error.message);
+      return;
     }
     
 
